@@ -1,0 +1,38 @@
+/*
+To change this license header, choose License Headers in Project Properties.
+To change this template file, choose Tools | Templates
+and open the template in the editor.
+*/
+/* 
+    Created on : 15.05.2014, 14:02:16
+    Author     : Dima
+*/
+
+ul#vert_menu {
+list-style-type: none; 
+margin: 0; 
+padding: 0;
+}
+
+ul#vert_menu li a{
+	color: #FFF; 
+	background: url(images/vert_css_menu_0.png) no-repeat 0 0; 
+	text-decoration: none; 
+	width: 200px;
+	height: 43px;
+	display: block;
+	border: none;
+}
+
+ul#vert_menu li a:hover{
+	background: url(images/vert_css_menu_1.png) no-repeat 0 0;
+	width: 200px;
+	height: 43px;
+	color: #FFF; 
+}
+
+ul#vert_menu li a span{
+	font-size: 18px; 
+	padding: 10px 0 0 22px;
+	display: block;	
+}

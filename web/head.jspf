@@ -1,0 +1,55 @@
+
+
+<%@page import="servlets.GetPrograms"%>
+<%@page import="servlets.ListChanges"%>
+<%@page import="java.util.Vector"%>
+<%@page import="java.util.Date"%>
+<%@page import="java.text.SimpleDateFormat"%>
+<jsp:useBean id="loginuser" class="Login.User" scope="application"/>
+   <% if(loginuser.getAccessLevel()>2 || loginuser.getName()==null){%>
+    <META http-equiv="refresh" content="0; URL=login.jsp">
+   <%} %>
+<div id="wrapper">
+	<div id="header">
+		<h1>??</h1>
+                <%!
+        	String getFormattedDate ()
+ 	{
+ 	 	SimpleDateFormat sdf = new SimpleDateFormat ("dd.MM.yyyy hh:mm:ss");
+ 	 	return sdf.format (new Date ());
+ 	}
+              %>
+              
+   <div  align="center">
+                <h2> ????? ??????????: <%=loginuser.getFName()%>   <%=loginuser.getName()%>  <%=loginuser.getPName()%></h2><br>
+                <h2>  
+                <div id="time"></div>
+<script language="JavaScript">
+   <!--
+   var pos = document.getElementById("time");
+   function time() {
+      var today = new Date();
+      var day_of_week = ["???????????", "???????????", "???????", "?????", "???????", "???????", "???????"];
+      var month_of_year = ["??????", "???????", "?????", "??????","???","????", "????", "???????", "????????", "???????", "??????", "???????"];
+      var day_ = day_of_week[today.getDay()];
+      var date_ = today.getDate();
+      var month_ = month_of_year[today.getMonth()];
+      var year_ = today.getFullYear();
+      var hours_ = today.getHours();
+      var min_ = today.getMinutes();
+      var sec_ = today.getSeconds();
+      var zerom = zeros = '';
+      if(min_ < 10) zerom = '0';
+      if(sec_ < 10) zeros = '0';
+      pos.innerHTML = day_+' '+date_+' '+month_+' '+year_+' ?. '+hours_+':'+zerom+min_+':'+zeros+sec_;
+   }
+   setInterval(time, 1);
+   //-->
+</script>
+                
+                
+                </h2>            
+   </div>
+        </div>   
+</div>       
+
