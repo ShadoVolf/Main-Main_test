@@ -468,7 +468,7 @@ public class PortalApiServlet extends HttpServlet {
 
             User legacyUser = new User();
             legacyUser.setUser(login);
-            legacyUser.setUserID(String.valueOf(newId));
+            legacyUser.setUserID(newId);
             legacyUser.setFName(fName);
             legacyUser.setName(name.length() > 0 ? name : login);
             legacyUser.setPName(pName);
@@ -4022,7 +4022,7 @@ public class PortalApiServlet extends HttpServlet {
                     rec.put("msk", firstNonEmpty(safeStr(rs, "MSK"), "МСК"));
                     rec.put("n", firstNonEmpty(safeStr(rs, "N"), String.valueOf(records.size() + 1)));
                     rec.put("offsets", offsets);
-                    rec.put("passed", Boolean.valueOf(hz10 <= -100.0 && hz1000 <= -140.0));
+                    rec.put("passed", Boolean.valueOf(hz10 <= -100.0 && hz1k <= -140.0));
                     records.add(rec);
                 }
             }

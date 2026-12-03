@@ -869,8 +869,7 @@ bdCount=bdCount+2000;
            ArrayList schemaLog = bd.ensureTargetColumnsMatchSource(NPK2ServerConstants.MSSQL_Server, MainServer, msTable, TableSql, "MSSql");
            if (schemaLog != null && !schemaLog.isEmpty()) {
                log.addAll(schemaLog);
-               Loging.MS_DB_LOG(MainServer, ControlServer, "Схема " + TableSql, StringUtils.join(schemaLog, "
-"));
+               Loging.MS_DB_LOG(MainServer, ControlServer, "Схема " + TableSql, StringUtils.join(schemaLog, "\n"));
            }
 
            GetElementsArray t = new GetElementsArray("MSSql", msTable);
