@@ -74,17 +74,21 @@ public class UploadFilesServlet extends Dispatcher  {
             
             //String path = getServletContext().getRealPath("/Software/"+temp.get(3).toString()+"/"+temp.get(2).toString()+"/"+pp.getVersion()+"/"+item.getName());                   
             //String path1=getServletContext().getRealPath("/Software/"+temp.get(3).toString()+"/"+temp.get(2).toString()+"/"+pp.getVersion());
-            String path = "C:/BitNamiJBossStack/jboss/welcome-content/Software/"+temp.get(3).toString()+"/"+temp.get(2).toString()+"/"+pp.getName()+"/"+pp.getVersion()+"/"+item.getName();                   
-            String path1="C:/BitNamiJBossStack/jboss/welcome-content/Software/"+temp.get(3).toString()+"/"+temp.get(2).toString()+"/"+pp.getName()+"/"+pp.getVersion();
-            dirs = new File(path1);
-            uploadetFile = new File(path);  
+            String baseSoft = NPK2ServerConstants.getSoftwareDirectory();
+            File baseDir = new File(baseSoft).getCanonicalFile();
+            String safeFileName = new File(item.getName()).getName();
+            dirs = new File(baseDir, temp.get(3).toString() + File.separator + temp.get(2).toString() + File.separator + pp.getName() + File.separator + pp.getVersion()).getCanonicalFile();
+            uploadetFile = new File(dirs, safeFileName).getCanonicalFile();
+            if (!uploadetFile.getPath().startsWith(baseDir.getPath() + File.separator)) {
+                throw new SecurityException("Invalid upload path");
+            }  
             dirs.mkdirs();
             
         //создаём файл
         uploadetFile.createNewFile();
         //записываем в него данные
         item.write(uploadetFile);
-        pp.setFileName(item.getName());
+        pp.setFileName(new File(item.getName()).getName());
         pp.setSize(item.getSize());
     }
 private void processFormField(FileItem item) {
@@ -125,11 +129,17 @@ private void processFormField(FileItem item) {
 
                 Connection base = Connect.getConnection("mySql");
                 System.out.println ("Database connection established");
-                Statement st=base.createStatement();
-                String sql="Insert into `po_main` (`Razdel`,`SubRazdel`,`Name`,`FileName`,`Note`,`AuthorID`,`Version`,`Date`,`FileSize`) values"+
-                        "('"+ff.getRazdel()+"','"+ff.getSubRazdel()+"','"+ff.getName()+
-                        "','"+ff.getFileName()+"','"+ff.getNote()+"','"+ff.getAuthorID()+"','"+ff.getVersion()+"','"+ff.getDate()+"','"+ff.getSize()+"')";
-                st.executeUpdate(sql);
+                PreparedStatement st = base.prepareStatement("INSERT INTO `po_main` (`Razdel`,`SubRazdel`,`Name`,`FileName`,`Note`,`AuthorID`,`Version`,`Date`,`FileSize`) VALUES (?,?,?,?,?,?,?,?,?)");
+                st.setString(1, ff.getRazdel());
+                st.setString(2, ff.getSubRazdel());
+                st.setString(3, ff.getName());
+                st.setString(4, ff.getFileName());
+                st.setString(5, ff.getNote());
+                st.setString(6, ff.getAuthorID());
+                st.setString(7, ff.getVersion());
+                st.setString(8, ff.getDate());
+                st.setLong(9, ff.getSize());
+                st.executeUpdate();
                 st.close();
                 base.close();
                 t=true;

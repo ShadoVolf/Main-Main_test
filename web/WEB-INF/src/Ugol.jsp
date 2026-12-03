@@ -243,7 +243,7 @@ window.onload = function () {
     <li><a href="MeasurePsiSelect?Psi=7">Температуры</a></li>
     <li><a href="MeasurePsiSelect?Psi=8">Файловый архив</a></li>
     <li><a href="#">Спецификации</a></li>
-    <li><a href="index.html">Изменения</a></li>
+    <li><a href="psiChanges.jsp">Изменения</a></li>
     <li><a href="MeasureSelect?Select=1">Назад</a></li>
     <div id="lavalamp"></div>
 </ul>

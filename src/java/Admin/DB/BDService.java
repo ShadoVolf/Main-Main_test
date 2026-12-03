@@ -122,8 +122,7 @@ public class BDService extends Connect{
             Logger.getLogger(BDService.class.getName()).log(Level.SEVERE, null, ex);
         }
        data_control=null;
-       System.gc();
-    }
+}
     /**
      * Снимает статус сихронизации и вносит данные по ней в БД
      * @param ControlServer - Контрольный сервер
@@ -150,8 +149,7 @@ public class BDService extends Connect{
             Logger.getLogger(BDService.class.getName()).log(Level.SEVERE, null, ex);
         }
        data_control=null;
-       System.gc();
-    }
+}
     /**
      * Проводит сихронизацию таблиц на двух серверах с наличием BLOB полей в таблице
      * @param MainServer - Основной сервер
@@ -277,9 +275,7 @@ public class BDService extends Connect{
                     setLog("Начало записи данных в  "+ CurrentTable.get("Table_Name").toString()+ " сервера "+SlaveServer.get("IP").toString()+"  "+ServerDate.getTime()+" Диапазон "+String.valueOf(bdCount)+"..."+ String.valueOf(bdCount+2000)); 
                     st_slave.insertByBlockPR(Table_Main_Data, 50);
                     Table_Main_Data=null;
-                    System.gc();
-                   
-                    bdCount=bdCount+2000;
+bdCount=bdCount+2000;
                     rowCount=rowCount-2000;
                     setLog("Запись данных  завершена в  "+ CurrentTable.get("Table_Name").toString()+ " сервера "+SlaveServer.get("IP").toString()+"  "+ServerDate.getTime());  
                     }
@@ -361,9 +357,9 @@ public class BDService extends Connect{
                 int bdCount=0;
                 ArrayList Table_Main_Data;
                 System.out.println();    
-                System.out.print(ConsoleColors.CYAN);
+                System.out.print("");
                 System.out.print("Добавление " + String.valueOf(rowCount)+"  строк");
-                System.out.print(ConsoleColors.RESET);
+                System.out.print("");
                 System.out.println();
                     while(rowCount>0){
 
@@ -378,8 +374,7 @@ public class BDService extends Connect{
                         }
                     st_slave.insertByBlockPR(NewDataTemp, 100);
                     Table_Main_Data=null;
-                    System.gc();
-                    bdCount=bdCount+2000;
+bdCount=bdCount+2000;
                     rowCount=rowCount-2000;
                     if (rowCount<0){
                         rowCount=0;
@@ -387,7 +382,7 @@ public class BDService extends Connect{
                     
                     System.out.print(ConsoleColors.RED);
                     System.out.print("Осталось -- " +String.valueOf(rowCount));
-                    System.out.print(ConsoleColors.RESET);
+                    System.out.print("");
                     System.out.println();
   
                     }
@@ -460,9 +455,9 @@ public class BDService extends Connect{
                 int rowCount;
                 rowCount = main.GetCount(null);
                 System.out.println();    
-                System.out.print(ConsoleColors.CYAN);
+                System.out.print("");
                 System.out.print("Всего  " + String.valueOf(rowCount)+"  строк");
-                System.out.print(ConsoleColors.RESET);
+                System.out.print("");
                 System.out.println();
                 int count = 0;
                 ArrayList NewData = new ArrayList(); // Отстуствующие на доп сервере строки
@@ -505,9 +500,8 @@ public class BDService extends Connect{
                         }
                         st_slave.insertByBlockPR(NewDataTemp, 100);
                         NewData  =  new ArrayList();
-                        System.gc();
-                        System.out.print("  *** Завершена ");
-                         System.out.print(ConsoleColors.RESET);
+System.out.print("  *** Завершена ");
+                         System.out.print("");
                          System.out.println(); 
                     }
                     //*********************************************************************************************************
@@ -521,14 +515,13 @@ public class BDService extends Connect{
                             st_slave.UpdatePR(usl, update,null);
                         }
                         UpdateData =  new ArrayList();
-                        System.gc();
-                        System.out.print("  *** Завершена ");
-                        System.out.print(ConsoleColors.RESET);
+System.out.print("  *** Завершена ");
+                        System.out.print("");
                         System.out.println(); 
                     }
                     System.out.print(ConsoleColors.RED);
                     System.out.print("Осталось -- " +String.valueOf(rowCount));
-                    System.out.print(ConsoleColors.RESET);
+                    System.out.print("");
                     System.out.println(); 
                 }
                 //Запись строк 
@@ -541,9 +534,8 @@ public class BDService extends Connect{
                         }
                         st_slave.insertByBlockPR(NewDataTemp, 100);
                         NewData  =  new ArrayList();
-                        System.gc();
-                        System.out.print("  *** Завершена ");
-                         System.out.print(ConsoleColors.RESET);
+System.out.print("  *** Завершена ");
+                         System.out.print("");
                          System.out.println(); 
                  //Обновление строк
                   System.out.print(ConsoleColors.YELLOW_BACKGROUND);
@@ -555,9 +547,8 @@ public class BDService extends Connect{
                             st_slave.UpdatePR(usl, update,null);
                         }
                         UpdateData =  new ArrayList();
-                        System.gc();
-                        System.out.print("  *** Завершена ");
-                        System.out.print(ConsoleColors.RESET);
+System.out.print("  *** Завершена ");
+                        System.out.print("");
                         System.out.println(); 
   //*********************************************************************************************************************
   //Прверяем статус синхронизации
@@ -613,10 +604,10 @@ public class BDService extends Connect{
                 }
       int slaveCount = slave.GetCount(null);
       System.out.println();    
-      System.out.print(ConsoleColors.CYAN);
+      System.out.print("");
       System.out.println("Удаление лишних записей..."); 
       System.out.print("Всего  " + String.valueOf(slaveCount)+"  строк");
-      System.out.print(ConsoleColors.RESET);
+      System.out.print("");
       ArrayList Fields  = new ArrayList();
       Fields.add(PrimaryIndex);
       int count = 0;
@@ -637,7 +628,7 @@ public class BDService extends Connect{
                     
                 }
                if (DeleteList.size()>=BlockSize){ // Если размер массива записываемых строк больше или равен размеру блока записываем данные на доп сервер 
-                         System.out.print(ConsoleColors.RED_BACKGROUND);
+                         System.out.print("");
                          System.out.print("Удаление -- " +DeleteList.size()+"  строк");
                          for (Object DeleteRecord:DeleteList){
                             HashMap delete=(HashMap)DeleteRecord;
@@ -646,9 +637,8 @@ public class BDService extends Connect{
                             st_slave.delete(usl);
                         }
                         DeleteList  =  new ArrayList();
-                        System.gc();
-                        System.out.print("  *** Завершено ");
-                         System.out.print(ConsoleColors.RESET);
+System.out.print("  *** Завершено ");
+                         System.out.print("");
                          System.out.println(); 
                }
           //задаем спещение на новый блок     
@@ -659,7 +649,7 @@ public class BDService extends Connect{
                }
       }
   //Удаляем оставшиесф строки    
-       System.out.print(ConsoleColors.RED_BACKGROUND);
+       System.out.print("");
        System.out.print("Удаление -- " +DeleteList.size()+"  строк");
         for (Object DeleteRecord:DeleteList){
              HashMap delete=(HashMap)DeleteRecord;
@@ -668,9 +658,8 @@ public class BDService extends Connect{
              st_slave.delete(usl);
         }
         DeleteList  =  new ArrayList();
-        System.gc();
-        System.out.print("  *** Завершено ");
-        System.out.print(ConsoleColors.RESET);
+System.out.print("  *** Завершено ");
+        System.out.print("");
         System.out.println(); 
        
    }
@@ -947,7 +936,7 @@ public class BDService extends Connect{
                }
                else {
                    int bdCount=0;
-                   while(count>=0){
+                   while(count>0){
                      setLog("Начато чтение данных... "+ServerDate.getTime());
                     Table_Main_Data=main.GetArray(null, null, bdCount, 2000);
                     setLog("Завершено чтение данных... "+ServerDate.getTime());
@@ -1342,4 +1331,117 @@ public class BDService extends Connect{
             }
            return result;
    }
+
+    /**
+     * Безопасная эволюция схемы при появлении новых колонок в таблице-источнике.
+     * Выполняет строгую проверку идентификаторов и добавляет только отсутствующие колонки (NULL).
+     */
+    public ArrayList ensureTargetColumnsMatchSource(HashMap sourceServer, HashMap targetServer, String sourceTable, String targetTable, String sourceType) {
+        ArrayList schemaLog = new ArrayList();
+        if (!isSafeIdentifier(sourceTable) || !isSafeIdentifier(targetTable)) {
+            schemaLog.add("WARN: Недопустимое имя таблицы для авто-миграции схемы: " + sourceTable + " -> " + targetTable);
+            return schemaLog;
+        }
+        Connection srcConn = null;
+        Connection dstConn = null;
+        Statement srcSt = null;
+        Statement dstSt = null;
+        ResultSet srcRs = null;
+        ResultSet dstRs = null;
+        try {
+            srcConn = Connect.getConnection(sourceType, sourceServer);
+            dstConn = Connect.getConnection("mySql", targetServer);
+            if (srcConn == null || dstConn == null) {
+                return schemaLog;
+            }
+            java.util.LinkedHashMap<String, String> srcCols = new java.util.LinkedHashMap<String, String>();
+            srcSt = srcConn.createStatement();
+            if ("MSSql".equalsIgnoreCase(sourceType)) {
+                srcRs = srcSt.executeQuery("SELECT TOP 1 * FROM [" + sourceTable + "]");
+            } else {
+                srcRs = srcSt.executeQuery("SELECT * FROM `" + sourceTable + "` LIMIT 1");
+            }
+            java.sql.ResultSetMetaData srcMeta = srcRs.getMetaData();
+            for (int i = 1; i <= srcMeta.getColumnCount(); i++) {
+                String cName = srcMeta.getColumnName(i);
+                String cType = mapSqlTypeToSafeMysql(srcMeta.getColumnType(i), srcMeta.getPrecision(i), srcMeta.getScale(i));
+                srcCols.put(cName, cType);
+            }
+
+            java.util.HashSet<String> dstColsLower = new java.util.HashSet<String>();
+            dstSt = dstConn.createStatement();
+            dstRs = dstSt.executeQuery("SELECT * FROM `" + targetTable + "` LIMIT 1");
+            java.sql.ResultSetMetaData dstMeta = dstRs.getMetaData();
+            for (int i = 1; i <= dstMeta.getColumnCount(); i++) {
+                dstColsLower.add(dstMeta.getColumnName(i).toLowerCase());
+            }
+            dstRs.close();
+            dstRs = null;
+
+            for (java.util.Map.Entry<String, String> entry : srcCols.entrySet()) {
+                String colName = entry.getKey();
+                if (!dstColsLower.contains(colName.toLowerCase())) {
+                    if (!isSafeIdentifier(colName)) {
+                        schemaLog.add("WARN: Пропущена колонка с небезопасным именем: " + colName);
+                        continue;
+                    }
+                    String ddl = "ALTER TABLE `" + targetTable + "` ADD COLUMN `" + colName + "` " + entry.getValue() + " NULL";
+                    dstSt.executeUpdate(ddl);
+                    String msg = "SCHEMA: Безопасно добавлена новая колонка `" + targetTable + "`.`" + colName + "` (" + entry.getValue() + " NULL)";
+                    schemaLog.add(msg);
+                    setLog(msg);
+                }
+            }
+        } catch (Exception ex) {
+            String err = "WARN: Ошибка проверки схемы " + sourceTable + " -> " + targetTable + ": " + ex.getMessage();
+            schemaLog.add(err);
+            setLog(err);
+        } finally {
+            try { if (srcRs != null) srcRs.close(); } catch (SQLException ignored) {}
+            try { if (srcSt != null) srcSt.close(); } catch (SQLException ignored) {}
+            try { if (srcConn != null) srcConn.close(); } catch (SQLException ignored) {}
+            try { if (dstRs != null) dstRs.close(); } catch (SQLException ignored) {}
+            try { if (dstSt != null) dstSt.close(); } catch (SQLException ignored) {}
+            try { if (dstConn != null) dstConn.close(); } catch (SQLException ignored) {}
+        }
+        return schemaLog;
+    }
+
+    private boolean isSafeIdentifier(String ident) {
+        return ident != null && ident.matches("^[A-Za-zА-Яа-яЁё0-9_ ]{1,64}$") && !ident.contains("`") && !ident.contains(";") && !ident.contains("--");
+    }
+
+    private String mapSqlTypeToSafeMysql(int jdbcType, int precision, int scale) {
+        switch (jdbcType) {
+            case java.sql.Types.INTEGER:
+            case java.sql.Types.SMALLINT:
+                return "INT";
+            case java.sql.Types.TINYINT:
+            case java.sql.Types.BIT:
+            case java.sql.Types.BOOLEAN:
+                return "TINYINT(1)";
+            case java.sql.Types.BIGINT:
+                return "BIGINT";
+            case java.sql.Types.FLOAT:
+            case java.sql.Types.REAL:
+            case java.sql.Types.DOUBLE:
+                return "DOUBLE";
+            case java.sql.Types.NUMERIC:
+            case java.sql.Types.DECIMAL:
+                return (precision > 0 && precision <= 38 && scale >= 0 && scale <= 10)
+                    ? ("DECIMAL(" + precision + "," + scale + ")")
+                    : "DECIMAL(18,4)";
+            case java.sql.Types.DATE:
+                return "DATE";
+            case java.sql.Types.TIMESTAMP:
+                return "DATETIME";
+            case java.sql.Types.LONGVARCHAR:
+            case java.sql.Types.LONGNVARCHAR:
+            case java.sql.Types.CLOB:
+                return "TEXT";
+            default:
+                return "VARCHAR(255)";
+        }
+    }
+
 }

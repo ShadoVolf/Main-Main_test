@@ -189,9 +189,6 @@ public class MdtWrite  {
                 // log1.LogMail(log);
                  Files ff= new Files();
                  ff.dbWrite(filename, machine, ProgramID);
-               servlets.portal.MonitorService.logEvent("MdtWrite", "INFO", "db-write",
-                       "Файл Transat записан в БД: установка " + ProgramID + ", строк " + count,
-                       path + "\\" + Name, count);
                f=true; 
                 
                 
@@ -256,8 +253,6 @@ public class MdtWrite  {
      LogError log = new LogError();
      log.ErrorLog(Mes);
      log.ErrorMail(Mes);
-     servlets.portal.MonitorService.logEvent("MdtWrite", "ERROR", "write",
-             servlets.portal.PortalUtil.truncate(Mes, 900), path + "\\" + Name, 0);
  }
  
 }

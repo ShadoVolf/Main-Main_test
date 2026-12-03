@@ -104,14 +104,12 @@ public class Servers {
             ArrayList ServerList = t.GetArray(usl, null, 0, 0);
             for (Object row:ServerList){
                 HashMap temp = (HashMap)row;
-                if (iplocal.contains(temp.get("Name").toString())){
-                  ID = temp.get("ID").toString();
-                }
+                if (iplocal != null && temp.get("Name") != null && iplocal.contains(temp.get("Name").toString()) && temp.get("ID") != null) { ID = temp.get("ID").toString(); }
             }
         } catch (SQLException ex) {
             Logger.getLogger(servlets.service.Servers.class.getName()).log(Level.SEVERE, null, ex);
         }
-     programID = Integer.parseInt(ID);
+     if (ID != null && ID.trim().length() > 0) { try { programID = Integer.parseInt(ID.trim()); } catch (NumberFormatException ignored) {} }
 
     return programID;
         
@@ -127,11 +125,12 @@ public class Servers {
      usl.put("Server_ID", String.valueOf(getServerID()));
         try {
             ArrayList temp = t.GetArray(usl, null,0, 0);
-            if (!temp.isEmpty()){
+            if (temp.isEmpty()) {
                String mes="Ошибка получения директорий для синхронизации файлов";
-               Error(mes); 
+               Error(mes);
+            } else {
+               result = (HashMap) temp.get(0);
             }
-            result = (HashMap) temp.get(0);
             Error("Options size " +String.valueOf(temp.size()));
             Error(" " +result.toString());
         } catch (SQLException ex) {
@@ -170,7 +169,7 @@ public class Servers {
             Error(mes); 
             
         }
-        return in.getHostName();
+        if (in != null) return in.getHostName(); try { return InetAddress.getLocalHost().getHostName(); } catch (Exception e) { return "localhost"; }
     }  
     /**
      * 

@@ -32,7 +32,7 @@ public class FileMask implements FilenameFilter{
     
     }
    public static String getPointIndex(String fileName){
-      int k=-1;
+      int k=0;
       String name;
        for (int i=0; i<fileName.length(); i++){
           if (fileName.substring(i, i+1).equals(".")){
@@ -40,12 +40,9 @@ public class FileMask implements FilenameFilter{
               break;
             }
       }
-       if (k<0){
-           return fileName;
-       }
        name=fileName.substring(0, k);
-
-
+       
+       
       return name;
-   }
+   } 
 }

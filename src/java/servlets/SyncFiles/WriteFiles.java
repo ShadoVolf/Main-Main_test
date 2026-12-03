@@ -45,8 +45,6 @@ public  abstract class WriteFiles implements SyncFilesWrite{
          LogError log = new LogError();
            log.ErrorLog(Mes);
            log.ErrorMail(Mes);
-           servlets.portal.MonitorService.logEvent("WriteFiles", "ERROR", "write",
-                   servlets.portal.PortalUtil.truncate(Mes, 900), "", 0);
      }
     
 }

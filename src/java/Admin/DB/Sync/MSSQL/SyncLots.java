@@ -280,8 +280,7 @@ public class SyncLots {
                          log_text("Начало записи данных в  "+ CurrentTable.get("Name").toString()+ " сервера "+MainServer.get("IP").toString()+"  "+ServerDate.getTime()+" Диапазон "+String.valueOf(bdCount)+"..."+ String.valueOf(bdCount+2000)); 
                          st_slave.insertByBlockPR(ChangeFieldsAR(Table_Main_Data), 50);
                          Table_Main_Data=null;
-                         System.gc();
-                         bdCount=bdCount+2000;
+bdCount=bdCount+2000;
                          rowCount=rowCount-2000;
                          log_text("Запись данных  завершена в  "+ CurrentTable.get("Name").toString()+ " сервера "+MainServer.get("IP").toString()+"  "+ServerDate.getTime());
                        
@@ -292,7 +291,7 @@ public class SyncLots {
       st_slave.Trancate();
       int bdCount=0;
       int count=main.GetCount(null);
-                   while(count>=0){
+                   while(count>0){
                      log_text("Начато чтение данных... "+ServerDate.getTime());
                     Table_Main_Data=main.GetArray(null, null, bdCount, 2000);
                     log_text("Завершено чтение данных... "+ServerDate.getTime());
@@ -725,6 +724,7 @@ public class SyncLots {
        result.put("RQ", New_RQ_Data);
        result.put("SQL", New_SQL_Data);
        result.put("UPDATE_SQL", UPDATE_SQL_Data);
+       if (!result.containsKey("Delete_SQL")) result.put("Delete_SQL", new ArrayList());
        if (Delete_SQL_Data.size()>0){
            ArrayList temp = (ArrayList) result.get("Delete_SQL");
            temp.addAll(Delete_SQL_Data);
@@ -862,25 +862,55 @@ public class SyncLots {
     }
     public HashMap getTableFields(){
         HashMap result= new HashMap();
-        GetElementsArray t = new GetElementsArray("MSSql",TableNames.get(TableSql).toString());
-        GetElementsArray t1 = new GetElementsArray("mySql",TableSql);
         try {
+           String msTable = TableNames.get(TableSql).toString();
+           // Безопасно добавляем новые колонки из MSSQL в MySQL при расхождении схем
+           BDService bd = new BDService("mySql");
+           ArrayList schemaLog = bd.ensureTargetColumnsMatchSource(NPK2ServerConstants.MSSQL_Server, MainServer, msTable, TableSql, "MSSql");
+           if (schemaLog != null && !schemaLog.isEmpty()) {
+               log.addAll(schemaLog);
+               Loging.MS_DB_LOG(MainServer, ControlServer, "Схема " + TableSql, StringUtils.join(schemaLog, "
+"));
+           }
+
+           GetElementsArray t = new GetElementsArray("MSSql", msTable);
+           GetElementsArray t1 = new GetElementsArray("mySql", TableSql);
            ArrayList tempMS=t.GetColumnNames();
            ArrayList tempSql=t1.GetColumnNames();
-           if (tempMS.size()!=tempSql.size()){
-               log_text("ОШИБКА Несовпадения полей приемной таблицы и таблицы источника ");
-               log_text("MSSQL "+TableNames.get(TableSql).toString()+"---"+String.valueOf(tempMS.size()));
-               log_text("mySQL "+TableSql+"---"+String.valueOf(tempSql.size()));
-               Loging.MS_DB_LOG(MainServer, ControlServer,"Ошибка "+TableSql, StringUtils.join(log, "/n"));
+
+           HashMap<String, String> sqlByLower = new HashMap<String, String>();
+           for (Object sObj : tempSql) {
+               if (sObj != null) {
+                   String sName = sObj.toString();
+                   sqlByLower.put(sName.toLowerCase(), sName);
+               }
            }
-           else {
-              result=Utility.ArrayList_To_HashMap(tempMS, tempSql); 
-           }       
+
+           for (Object mObj : tempMS) {
+               if (mObj == null) continue;
+               String mName = mObj.toString();
+               String matchedSql = sqlByLower.get(mName.toLowerCase());
+               if (matchedSql != null) {
+                   result.put(mName, matchedSql);
+               }
+           }
+
+           // Если таблицы сопоставлены позиционно и остались несопоставленные колонки при равном размере
+           if (result.size() < tempMS.size() && tempMS.size() == tempSql.size()) {
+               for (int i = 0; i < tempMS.size(); i++) {
+                   String mName = tempMS.get(i).toString();
+                   if (!result.containsKey(mName)) {
+                       result.put(mName, tempSql.get(i).toString());
+                   }
+               }
+           }
+
+           if (tempMS.size() != tempSql.size()) {
+               log_text("INFO: После проверки схемы сопоставлено колонок " + result.size() + " (MSSQL=" + tempMS.size() + ", MySQL=" + tempSql.size() + ")");
+           }
         } catch (SQLException ex) {
             Logger.getLogger(SyncLots.class.getName()).log(Level.SEVERE, null, ex);
         }
-       
-        
         return result;
     }
  
@@ -905,10 +935,12 @@ public class SyncLots {
                     else {
                        Kkey= temp.get(key).toString();
                      }    
-                out.put(TableFields.get(key).toString(), Kkey);
+                Object mapped = TableFields.get(key);
+                    if (mapped != null) out.put(mapped.toString(), Kkey);
               }
               else {
-               out.put(TableFields.get(key).toString(), temp.get(key));   
+               Object mapped = TableFields.get(key);
+               if (mapped != null) out.put(mapped.toString(), temp.get(key));   
               }
             } 
             data.add(out);

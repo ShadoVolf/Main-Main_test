@@ -139,6 +139,7 @@ public class DB_Sync implements Runnable{
 //**********************************************************RUN**********************************************************************************    
     @Override
     public void run() {
+        servlets.Options.NPK2ServerConstants.reloadConfigFromControl();
         log= new ArrayList();
         ServersData=new HashMap();
         TablesData = new ArrayList();
@@ -200,10 +201,11 @@ log_text("Проверка наличия таблиц на сервере");
      HashMap sync_options=db.getServerTimer(server, ControlServer);
      SlaveServersOptions.add(sync_options);
     log_text("Сервер  "+server.get("Name").toString()+" Синхронизация "+sync_options.get("Sync").toString()+" Таймер синхронизации "+sync_options.get("Sync_Timer").toString()+" Время начала синхронизации "+sync_options.get("Start_Time").toString()); 
-    if (RunSync){ 
-       if (server.get("IP").toString().equals("D-0215")){
-        DB_SYNC_SERVER_Timer server_start_timer= new DB_SYNC_SERVER_Timer ();
-        server_start_timer.RunTimer(MainServer, ControlServer, server, TablesData, sync_options);
+    if (RunSync && "1".equals(String.valueOf(server.get("Online")))) {
+        String syncFlag = String.valueOf(sync_options.get("Sync"));
+        if ("Run".equalsIgnoreCase(syncFlag) || "1".equals(syncFlag) || "true".equalsIgnoreCase(syncFlag)) {
+            DB_SYNC_SERVER_Timer server_start_timer = new DB_SYNC_SERVER_Timer();
+            server_start_timer.RunTimer(MainServer, ControlServer, server, TablesData, sync_options);
         }
     }
      //break;

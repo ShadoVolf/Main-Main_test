@@ -68,6 +68,7 @@ log= new ArrayList();
 long start=System.currentTimeMillis();
 log.add("Запущена сихронизация IP "+ SlaveServer.get("IP").toString());
 db.setServerWorkStatus(ControlServer, SlaveServer, true);
+           try {
 ArrayList TableNames = null;
 
 try {
@@ -120,7 +121,7 @@ while (it.hasNext()){
         double SyncStatus=Double.valueOf(CurrentTable.get("Server"+ServerNumber+"_Sync_Status").toString());
         Table ttt = new Table();
         ttt.print_table_Status(CurrentTable, ServerNumber);
-        if (SyncStatus<100 || SyncStatus>100 || CurrentTable.get("Force").toString().equals("1")) {          
+        if (Math.abs(SyncStatus - 100.0) > 0.01 || "1".equals(String.valueOf(CurrentTable.get("Force")))) {          
             int count=0;
             //************************************************************************************************
             //Проверяем свободна ли текущая таблица и если нет ждем с интревалом в 20 сек. но не более 5 минут пока освободится
@@ -136,6 +137,10 @@ while (it.hasNext()){
                 count++;
             }
             ArrayList temp_log;
+            ArrayList schemaLog = db.ensureTargetColumnsMatchSource(MainServer, SlaveServer, CurrentTable.get("Table_Name").toString(), TableName, "mySql");
+            if (schemaLog != null && !schemaLog.isEmpty()) {
+                log.addAll(schemaLog);
+            }
             //******************************************************************************************************************
             //Запускаем синхронизацию в зависимости от установленного типа
             //******************************************************************************************************************
@@ -182,7 +187,9 @@ while (it.hasNext()){
         NoTableData.add(TableName);
     }
 }
-db.setServerWorkStatus(ControlServer, SlaveServer, false);
+           } finally {
+               db.setServerWorkStatus(ControlServer, SlaveServer, false);
+           }
 long stop=System.currentTimeMillis()-start;
 String server_status=db.getServerSyncStatusValue(ControlServer, SlaveServer);
 db.setServerSyncData(ControlServer, SlaveServer, server_status, String.valueOf(stop));

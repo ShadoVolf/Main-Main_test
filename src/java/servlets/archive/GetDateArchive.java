@@ -72,12 +72,10 @@ public class GetDateArchive extends HttpServlet {
         for (int i=0;i<outwr.size();i++){
             spcout=spcout+outwr.get(i).toString()+"|";
         }
-        if (spcout.length()>0){
-            spcout=spcout.substring(0,spcout.length()-1);
-        }
+        String suba1=spcout.substring(0,spcout.length()-1);
         try {
            
-            out.print(spcout);
+            out.print(suba1);
              
         } finally {            
             out.close();

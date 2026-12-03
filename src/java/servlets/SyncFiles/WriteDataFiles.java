@@ -92,9 +92,6 @@ public abstract class WriteDataFiles implements SyncFilesWrite{
             t.insert(sav);
             
             FilesUpdate();
-            servlets.portal.MonitorService.logEvent("WriteDataFiles", "INFO", "db-write",
-                    "Файл записан в БД: установка " + Program_ID + ", таблица " + tableName,
-                    file.get("Path") + "\\" + file.get("Name"), 1);
         } catch (SQLException ex) {
          String Mes="Ошибка записи информации о файле в талицу " +tableName+" путь "+ file.get("Path").toString()+" файл "+file.get("Name").toString()+" установка "+Program_ID+" тип установки "+machine.get("Name").toString()+" File_ID "+file.get("ID").toString();
            Error(Mes);
@@ -890,8 +887,6 @@ protected void addFilesData(HashMap temp){
      LogError log = new LogError();
      log.ErrorLog(Mes);
      log.ErrorMail(Mes);
-     servlets.portal.MonitorService.logEvent("WriteDataFiles", "ERROR", "write",
-             servlets.portal.PortalUtil.truncate(Mes, 900), path + "\\" + Name, 0);
  } 
     
 }
