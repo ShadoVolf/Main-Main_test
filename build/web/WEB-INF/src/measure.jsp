@@ -71,14 +71,14 @@
     </li>
     <li><a  href="#">Поиск</a>
         <ul class="subs">
-            <li><a href="search.jsp">Поиск МСК и номеров</a></li>
+            <li><a href="index.html">Поиск МСК и номеров</a></li>
             <li><a href="#">Поиск данных</a></li>
             
         </ul>
     </li>
-    <li><a  href="Search.jsp">Документы</a>
+    <li><a  href="index.html">Документы</a>
         <ul class="subs">
-            <li><a href="psiChanges.jsp">Изменения</a></li>
+            <li><a href="index.html">Изменения</a></li>
             <li><a href="#">ТУ</a></li>
             <li><a href="#">Спецификации</a></li>
             <li><a href="#">Контрольные карты</a></li>
@@ -86,9 +86,9 @@
             <li><a href="#">Инструкции</a></li>
         </ul>
     </li>
-     <li><a  href="Search.jsp">База Данных</a>
+     <li><a  href="index.html">База Данных</a>
         <ul class="subs">
-            <li><a href="psiChanges.jsp">Изменения</a></li>
+            <li><a href="index.html">Изменения</a></li>
             <li><a href="MeasurePsiSelect?Psi=7">Температурные интервалы</a></li>
             <li><a href="#">Спецификации</a></li>
             <li><a href="MeasurePsiSelect?Psi=8">Файловый Архив</a></li>
@@ -128,7 +128,7 @@
               
 			<h2>Информация</h2>
                         <h4>
-                        <p> Для работы некотрых элементов сайта необходимо установить дополнительное <a href="software.jsp"><strong>программное обеспечение</strong></a><p>
+                        <p> Для работы некотрых элементов сайта необходимо установить дополнительное <a href="index.html"><strong>программное обеспечение</strong></a><p>
                         
                         </h4>
 		</div>

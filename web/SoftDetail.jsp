@@ -34,7 +34,7 @@ RazdelID=tt1.get(4).toString();
     %>
 </title>
 <meta name="keywords" content="" />
-<jsp:useBean id="loginuser" class="User" scope="application"/>
+<jsp:useBean id="loginuser" class="Login.User" scope="application"/>
 
     
 <meta name="description" content="" />
@@ -102,7 +102,7 @@ RazdelID=tt1.get(4).toString();
       out.println("</ul>"); 
       out.println("</li>"); 
    %>
-    <li><a  href="software.jsp">Назад</a>         
+    <li><a  href="index.html">Назад</a>         
     </li>
     <%if (loginuser.getAccessLevel()<=1){
       out.println("<li> <a href=SelectUpload?Upload=1"+">Добавить </a> </li>"); 

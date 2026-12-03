@@ -101,7 +101,7 @@ function md(s) {
     }
     if (inCode) { codeBuf.push(ln); continue; }
     function flushList(){ if (inList) { out.push('</ul>'); inList = false; } }
-    var h = ln.match(/^(#{1,3})\s+(.*)$/);
+    var h = ln.match(/^(\#{1,3})\s+(.*)$/);
     if (h) { flushList(); out.push('<h' + h[1].length + '>' + inline(h[2]) + '</h' + h[1].length + '>'); continue; }
     if (/^\s*[-*]\s+/.test(ln) || /^\s*\d+\.\s+/.test(ln)) {
       if (!inList) { out.push('<ul>'); inList = true; }
