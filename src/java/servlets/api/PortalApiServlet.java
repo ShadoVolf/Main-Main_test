@@ -34,6 +34,13 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import servlets.GetPrograms;
 import servlets.ListChanges;
+import servlets.portal.ArchiveDbService;
+import servlets.portal.DocsService;
+import servlets.portal.FileArchiveService;
+import servlets.portal.MonitorService;
+import servlets.portal.PortalUtil;
+import servlets.portal.SpecEditorService;
+import servlets.portal.UpdateHistoryService;
 
 /**
  * Единый JSON REST-сервлет портала НПК-2 для Apache Tomcat 8.5.79 (Servlet 3.0/3.1, Java 7).
@@ -198,7 +205,250 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo.substring(0, pathInfo.length() - "/approve".length()), "/protocols/");
                 handleApproveProtocol(id, resp, out);
 
+            // ==================== Редактор спецификаций (SpecEditor) ====================
+            } else if ("/specs".equals(pathInfo) && "GET".equals(method)) {
+                handleSpecList(req, resp, out);
+            } else if ("/specs/sections".equals(pathInfo) && "GET".equals(method)) {
+                Map<String, Object> s = new HashMap<String, Object>();
+                s.put("sections", SpecEditorService.sections());
+                s.put("paramDefs", SpecEditorService.paramDefs());
+                out.print(JsonUtil.toJson(s));
+            } else if ("/specs/lookups".equals(pathInfo) && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    out.print(JsonUtil.toJson(SpecEditorService.lookups(c)));
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if ("/specs/trash".equals(pathInfo) && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    int limit = (int) objDouble(req.getParameter("limit"), 100.0);
+                    out.print(JsonUtil.toJson(SpecEditorService.trashList(c, limit)));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка списка корзины: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if (pathInfo.startsWith("/specs/trash/") && pathInfo.endsWith("/restore") && "POST".equals(method)) {
+                if (!requireAuth(req, resp, out)) return;
+                String mid = pathInfo.substring("/specs/trash/".length(), pathInfo.length() - "/restore".length());
+                long trashId;
+                try { trashId = Long.parseLong(mid); } catch (NumberFormatException nfe) { trashId = 0; }
+                handleSpecRestore(trashId, req, resp, out);
+            } else if ("/specs/log".equals(pathInfo) && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    String specName = strOrEmpty(req.getParameter("spec"));
+                    int limit = (int) objDouble(req.getParameter("limit"), 100.0);
+                    out.print(JsonUtil.toJson(SpecEditorService.specLog(c, specName, limit)));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка журнала: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if (pathInfo.startsWith("/specs/name/") && pathInfo.endsWith("/spcmap") && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    String name = urlDecode(pathInfo.substring("/specs/name/".length(), pathInfo.length() - "/spcmap".length()));
+                    out.print(JsonUtil.toJson(SpecEditorService.spcMap(c, name)));
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if (pathInfo.startsWith("/specs/") && "GET".equals(method) && pathInfo.indexOf('/', "/specs/".length()) < 0) {
+                int id = extractTailInt(pathInfo, "/specs/");
+                handleSpecGet(id, resp, out);
+            } else if (pathInfo.startsWith("/specs/") && ("PUT".equals(method) || "POST".equals(method)) && pathInfo.indexOf('/', "/specs/".length()) < 0) {
+                if (!requireAuth(req, resp, out)) return;
+                Map<String, Object> sessionUser = getSessionUser(req);
+                int id = extractTailInt(pathInfo, "/specs/");
+                handleSpecSave(id, req, resp, out, sessionUser);
+            } else if (pathInfo.startsWith("/specs/") && "DELETE".equals(method) && pathInfo.indexOf('/', "/specs/".length()) < 0) {
+                if (!requireAuth(req, resp, out)) return;
+                Map<String, Object> sessionUser = getSessionUser(req);
+                int id = extractTailInt(pathInfo, "/specs/");
+                handleSpecDelete(id, resp, out, sessionUser);
+            } else if ("/specs".equals(pathInfo) && "POST".equals(method)) {
+                if (!requireAuth(req, resp, out)) return;
+                Map<String, Object> sessionUser = getSessionUser(req);
+                handleSpecCreate(req, resp, out, sessionUser);
+
+            // ==================== Архив БД измерений (Archive_View) ====================
+            } else if ("/archive/cascade".equals(pathInfo) && "GET".equals(method)) {
+                handleArchiveCascade(req, resp, out);
+            } else if ("/archive/norms".equals(pathInfo) && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    out.print(JsonUtil.toJson(ArchiveDbService.loadNorms(c, strOrEmpty(req.getParameter("spc")))));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка норм: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if ("/archive/history".equals(pathInfo) && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    String tbl = ArchiveDbService.normalizeTable(req.getParameter("table"));
+                    String number = strOrEmpty(req.getParameter("number"));
+                    int limit = (int) objDouble(req.getParameter("limit"), 200.0);
+                    out.print(JsonUtil.toJson(ArchiveDbService.historyByNumber(c, tbl, number, limit)));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка истории номера: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if ("/archive/db".equals(pathInfo) && "GET".equals(method)) {
+                handleArchiveDb(req, resp, out);
+
+            // ==================== История обновлений ====================
+            } else if ("/updates".equals(pathInfo) && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    UpdateHistoryService.ensureSeed(c);
+                    int limit = (int) objDouble(req.getParameter("limit"), 50.0);
+                    Map<String, Object> res = new HashMap<String, Object>();
+                    res.put("currentVersion", UpdateHistoryService.CURRENT_VERSION);
+                    res.put("currentDate", UpdateHistoryService.CURRENT_DATE);
+                    res.put("items", UpdateHistoryService.list(c, limit));
+                    out.print(JsonUtil.toJson(res));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка истории обновлений: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if ("/updates".equals(pathInfo) && "POST".equals(method)) {
+                if (!requireAdmin(req, resp, out)) return;
+                Map<String, Object> sessionUser = getSessionUser(req);
+                Connection c = null;
+                try {
+                    Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
+                    c = Connect.getConnection("mySql");
+                    String author = firstNonEmpty(strOrEmpty(sessionUser.get("login")), strOrEmpty(sessionUser.get("fName")), "admin");
+                    out.print(JsonUtil.toJson(UpdateHistoryService.add(c, body, author)));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    sendError(out, ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if (pathInfo.startsWith("/updates/") && "DELETE".equals(method)) {
+                if (!requireAdmin(req, resp, out)) return;
+                int id = extractTailInt(pathInfo, "/updates/");
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    Map<String, Object> res = new HashMap<String, Object>();
+                    res.put("deleted", Boolean.valueOf(UpdateHistoryService.delete(c, id)));
+                    out.print(JsonUtil.toJson(res));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+
+            // ==================== Документация (documentation, теги portal/dashboard) ====================
+            } else if ("/docs".equals(pathInfo) && "GET".equals(method)) {
+                handleDocsList(req, resp, out);
+            } else if ("/docs/seed".equals(pathInfo) && "POST".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    Map<String, Object> res = new HashMap<String, Object>();
+                    res.put("seeded", Integer.valueOf(DocsService.ensureSeed(c)));
+                    out.print(JsonUtil.toJson(res));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка наполнения документации: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if ("/docs".equals(pathInfo) && "POST".equals(method)) {
+                if (!requireAdmin(req, resp, out)) return;
+                Map<String, Object> sessionUser = getSessionUser(req);
+                Connection c = null;
+                try {
+                    Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
+                    c = Connect.getConnection("mySql");
+                    String author = firstNonEmpty(strOrEmpty(sessionUser.get("login")), strOrEmpty(sessionUser.get("fName")), "admin");
+                    Map<String, Object> res = new HashMap<String, Object>();
+                    res.put("id", Integer.valueOf(DocsService.saveDoc(c, body, author)));
+                    out.print(JsonUtil.toJson(res));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    sendError(out, ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if (pathInfo.startsWith("/docs/") && "GET".equals(method)) {
+                handleDocGet(pathInfo, req, resp, out);
+            } else if (pathInfo.startsWith("/docs/") && "DELETE".equals(method)) {
+                if (!requireAdmin(req, resp, out)) return;
+                int id = extractTailInt(pathInfo, "/docs/");
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    Map<String, Object> res = new HashMap<String, Object>();
+                    res.put("deleted", Boolean.valueOf(DocsService.deleteDoc(c, id)));
+                    out.print(JsonUtil.toJson(res));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+
+            // ==================== Файловый архив установок ====================
+            } else if ("/files/archive/options".equals(pathInfo) && "GET".equals(method)) {
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    Map<String, Object> res = FileArchiveService.filterOptions(c);
+                    res.put("stats", FileArchiveService.stats(c));
+                    out.print(JsonUtil.toJson(res));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка фильтров архива: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+            } else if ("/files/archive".equals(pathInfo) && "GET".equals(method)) {
+                handleFileArchiveList(req, resp, out);
+            } else if (pathInfo.startsWith("/files/archive/") && pathInfo.endsWith("/download") && "GET".equals(method)) {
+                String mid = pathInfo.substring("/files/archive/".length(), pathInfo.length() - "/download".length());
+                int id;
+                try { id = Integer.parseInt(mid); } catch (NumberFormatException nfe) { id = 0; }
+                handleFileArchiveDownload(id, req, resp, out);
+
+            // ==================== Монитор записи файлов в БД (админ) ====================
+            } else if ("/admin/monitor".equals(pathInfo) && "GET".equals(method)) {
+                if (!requireAdmin(req, resp, out)) return;
+                Connection c = null;
+                try {
+                    c = Connect.getConnection("mySql");
+                    out.print(JsonUtil.toJson(MonitorService.snapshot(c)));
+                } catch (Exception ex) {
+                    resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+                    sendError(out, "Ошибка монитора: " + ex.getMessage());
+                } finally {
+                    if (c != null) try { c.close(); } catch (Exception ignore) {}
+                }
+
             // Аналитика DashBoard_New
+            } else if ("/analytics/msk-options".equals(pathInfo) && "GET".equals(method)) {
+                handleMskOptions(req, resp, out);
             } else if (pathInfo.startsWith("/analytics/")) {
                 if ("/analytics/outliers/apply".equals(pathInfo) && !requireAuth(req, resp, out)) {
                     return;
@@ -2269,7 +2519,24 @@ public class PortalApiServlet extends HttpServlet {
             String mskFilter = strOrEmpty(body.get("msk"));
             String spcCode = strOrEmpty(body.get("spcCode"));
             String param = firstNonEmpty(strOrEmpty(body.get("param")), "f25");
-            List<Map<String, Object>> rows = queryMeasures(null, mskFilter, spcCode, 150);
+            // Удобный выбор МСК: список МСК + период дат (порт Statistik/dashboard_msk.py)
+            List<String> mskList = new ArrayList<String>();
+            if (body.get("mskList") instanceof List) {
+                for (Object o : (List<?>) body.get("mskList")) {
+                    String m = strOrEmpty(o);
+                    if (m.length() > 0) {
+                        mskList.add(m);
+                    }
+                }
+            }
+            String dateFrom = strOrEmpty(body.get("dateFrom"));
+            String dateTo = strOrEmpty(body.get("dateTo"));
+            List<Map<String, Object>> rows;
+            if (!mskList.isEmpty() || dateFrom.length() > 0 || dateTo.length() > 0) {
+                rows = queryMeasuresAdvanced(mskList, spcCode, dateFrom, dateTo, 600);
+            } else {
+                rows = queryMeasures(null, mskFilter, spcCode, 150);
+            }
 
             int n = rows.size();
             double sum = 0.0;
@@ -3203,5 +3470,444 @@ public class PortalApiServlet extends HttpServlet {
         try { if (rs != null) rs.close(); } catch (SQLException ignored) {}
         try { if (st != null) st.close(); } catch (SQLException ignored) {}
         try { if (conn != null) conn.close(); } catch (SQLException ignored) {}
+    }
+
+    // ==================================================================
+    // ==================== Редактор спецификаций =======================
+    // ==================================================================
+
+    private void handleSpecList(HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            String search = strOrEmpty(req.getParameter("search"));
+            int limit = (int) objDouble(req.getParameter("limit"), 300.0);
+            out.print(JsonUtil.toJson(servlets.portal.SpecEditorService.listSpecs(conn, search, limit)));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка списка спецификаций: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleSpecGet(int id, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            Map<String, Object> spec = servlets.portal.SpecEditorService.loadSpec(conn, id);
+            if (spec == null) {
+                resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                sendError(out, "Спецификация не найдена");
+                return;
+            }
+            out.print(JsonUtil.toJson(spec));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка загрузки спецификации: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleSpecSave(int id, HttpServletRequest req, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) throws IOException {
+        Connection conn = null;
+        try {
+            Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
+            conn = Connect.getConnection("mySql");
+            String user = firstNonEmpty(strOrEmpty(sessionUser.get("login")), strOrEmpty(sessionUser.get("fName")), "user");
+            Map<String, Object> result = servlets.portal.SpecEditorService.saveSpec(conn, id, body, user);
+            if (result.containsKey("error")) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            }
+            out.print(JsonUtil.toJson(result));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка сохранения спецификации: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleSpecCreate(HttpServletRequest req, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) throws IOException {
+        Connection conn = null;
+        try {
+            Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
+            conn = Connect.getConnection("mySql");
+            String user = firstNonEmpty(strOrEmpty(sessionUser.get("login")), strOrEmpty(sessionUser.get("fName")), "user");
+            int newId = servlets.portal.SpecEditorService.createSpec(conn, body, user);
+            Map<String, Object> res = new HashMap<String, Object>();
+            res.put("id", Integer.valueOf(newId));
+            res.put("created", Boolean.TRUE);
+            out.print(JsonUtil.toJson(res));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            sendError(out, "Ошибка создания спецификации: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleSpecDelete(int id, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            String user = firstNonEmpty(strOrEmpty(sessionUser.get("login")), strOrEmpty(sessionUser.get("fName")), "user");
+            out.print(JsonUtil.toJson(servlets.portal.SpecEditorService.deleteSpec(conn, id, user)));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка удаления спецификации: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleSpecRestore(long trashId, HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            Map<String, Object> sessionUser = getSessionUser(req);
+            String user = firstNonEmpty(strOrEmpty(sessionUser.get("login")), strOrEmpty(sessionUser.get("fName")), "user");
+            conn = Connect.getConnection("mySql");
+            out.print(JsonUtil.toJson(servlets.portal.SpecEditorService.restoreSpec(conn, trashId, user)));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка восстановления: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    // ==================================================================
+    // ==================== Архив БД измерений ==========================
+    // ==================================================================
+
+    private void handleArchiveCascade(HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            String table = servlets.portal.ArchiveDbService.normalizeTable(req.getParameter("table"));
+            String spc = strOrEmpty(req.getParameter("spc"));
+            Map<String, Object> res = new LinkedHashMap<String, Object>();
+            res.put("table", table);
+            res.put("types", servlets.portal.ArchiveDbService.types(conn));
+            res.put("specs", servlets.portal.ArchiveDbService.specsByType(conn, strOrEmpty(req.getParameter("type"))));
+            res.put("msks", servlets.portal.ArchiveDbService.mskList(conn, table, spc));
+            res.put("dates", servlets.portal.ArchiveDbService.dates(conn, table, spc, strOrEmpty(req.getParameter("msk"))));
+            res.put("files", servlets.portal.ArchiveDbService.files(conn, table, spc, strOrEmpty(req.getParameter("msk")), strOrEmpty(req.getParameter("date"))));
+            out.print(JsonUtil.toJson(res));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка каскада архива: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleArchiveDb(HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            String table = servlets.portal.ArchiveDbService.normalizeTable(req.getParameter("table"));
+            int limit = (int) objDouble(req.getParameter("limit"), 200.0);
+            Map<String, Object> res = servlets.portal.ArchiveDbService.measurements(conn, table,
+                    strOrEmpty(req.getParameter("spc")),
+                    strOrEmpty(req.getParameter("msk")),
+                    strOrEmpty(req.getParameter("date")),
+                    strOrEmpty(req.getParameter("file")),
+                    strOrEmpty(req.getParameter("number")),
+                    strOrEmpty(req.getParameter("from")),
+                    strOrEmpty(req.getParameter("to")),
+                    limit);
+            out.print(JsonUtil.toJson(res));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка запроса архива: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    // ==================================================================
+    // ==================== Документация ================================
+    // ==================================================================
+
+    private void handleDocsList(HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            int seeded = servlets.portal.DocsService.ensureSeed(conn);
+            List<Map<String, Object>> list = servlets.portal.DocsService.listDocs(conn,
+                    strOrEmpty(req.getParameter("tag")),
+                    strOrEmpty(req.getParameter("search")),
+                    (int) objDouble(req.getParameter("limit"), 200.0));
+            Map<String, Object> res = new HashMap<String, Object>();
+            res.put("seeded", Integer.valueOf(seeded));
+            res.put("items", list);
+            out.print(JsonUtil.toJson(res));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка списка документации: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleDocGet(String pathInfo, HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            Map<String, Object> doc;
+            String tail = pathInfo.substring("/docs/".length());
+            if (tail.matches("\\d+")) {
+                doc = servlets.portal.DocsService.getDoc(conn, Integer.parseInt(tail));
+            } else {
+                doc = servlets.portal.DocsService.getDocBySlug(conn, urlDecode(tail));
+            }
+            if (doc == null) {
+                resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                sendError(out, "Статья не найдена");
+                return;
+            }
+            out.print(JsonUtil.toJson(doc));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка чтения статьи: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    // ==================================================================
+    // ==================== Файловый архив установок ====================
+    // ==================================================================
+
+    private void handleFileArchiveList(HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            int page = (int) objDouble(req.getParameter("page"), 1.0);
+            Map<String, Object> res = servlets.portal.FileArchiveService.table(conn,
+                    strOrEmpty(req.getParameter("year")),
+                    strOrEmpty(req.getParameter("month")),
+                    strOrEmpty(req.getParameter("date")),
+                    strOrEmpty(req.getParameter("machine")),
+                    page);
+            out.print(JsonUtil.toJson(res));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка файлового архива: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    private void handleFileArchiveDownload(int id, HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            java.io.File file = servlets.portal.FileArchiveService.resolveFile(conn, id);
+            if (file == null) {
+                resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                sendError(out, "Файл недоступен на сервере (проверьте корень архива: свойство npk2.archive.root или \\\\Archive\\...)");
+                return;
+            }
+            servlets.portal.MonitorService.logEvent("FileArchive", "INFO", "download",
+                    "Скачивание " + file.getName() + " (" + file.length() + " байт)", file.getAbsolutePath(), 0);
+            servlets.portal.FileArchiveService.download(file, file.getName(), resp);
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка скачивания: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    // ==================================================================
+    // ==================== Выбор МСК для статистики ====================
+    // ==================================================================
+
+    /**
+     * Удобный выбор МСК: список МСК со счётчиками и диапазоном дат
+     * для спецификации за период (порт Statistik/dashboard_msk.py).
+     */
+    private void handleMskOptions(HttpServletRequest req, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            String spc = strOrEmpty(req.getParameter("spc"));
+            String from = strOrEmpty(req.getParameter("from"));
+            String to = strOrEmpty(req.getParameter("to"));
+            String q = strOrEmpty(req.getParameter("q"));
+
+            StringBuilder sql = new StringBuilder(
+                    "SELECT MSK, COUNT(*) AS CNT, MIN(Date) AS FIRST_DATE, MAX(Date) AS LAST_DATE FROM psidata WHERE MSK IS NOT NULL");
+            List<Object> params = new ArrayList<Object>();
+            if (spc.length() > 0 && !"Все".equals(spc)) {
+                sql.append(" AND Spc = ?");
+                params.add(spc);
+            }
+            if (from.length() > 0) {
+                sql.append(" AND Date >= ?");
+                params.add(from);
+            }
+            if (to.length() > 0) {
+                sql.append(" AND Date <= ?");
+                params.add(to);
+            }
+            if (q.length() > 0) {
+                sql.append(" AND MSK LIKE ?");
+                params.add("%" + q + "%");
+            }
+            sql.append(" GROUP BY MSK ORDER BY MSK LIMIT 500");
+
+            List<Map<String, Object>> msks = new ArrayList<Map<String, Object>>();
+            PreparedStatement pst = conn.prepareStatement(sql.toString());
+            ResultSet rs = null;
+            try {
+                for (int i = 0; i < params.size(); i++) {
+                    pst.setString(i + 1, String.valueOf(params.get(i)));
+                }
+                rs = pst.executeQuery();
+                while (rs.next()) {
+                    Map<String, Object> row = new LinkedHashMap<String, Object>();
+                    row.put("msk", safeStr(rs, "MSK"));
+                    row.put("count", Integer.valueOf(safeInt(rs, "CNT", 0)));
+                    row.put("firstDate", safeStr(rs, "FIRST_DATE"));
+                    row.put("lastDate", safeStr(rs, "LAST_DATE"));
+                    msks.add(row);
+                }
+            } finally {
+                try { if (rs != null) rs.close(); } catch (SQLException ignored) {}
+                try { if (pst != null) pst.close(); } catch (SQLException ignored) {}
+            }
+
+            Map<String, Object> res = new HashMap<String, Object>();
+            res.put("msks", msks);
+            res.put("specs", querySpecifications());
+            res.put("defaultPeriod", defaultPeriod());
+            out.print(JsonUtil.toJson(res));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "Ошибка выбора МСК: " + ex.getMessage());
+        } finally {
+            if (conn != null) try { conn.close(); } catch (Exception ignore) {}
+        }
+    }
+
+    /** Последние 30 дней для подстановки по умолчанию (чистая функция). */
+    static Map<String, String> defaultPeriod() {
+        SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd");
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        String to = iso.format(c.getTime());
+        c.add(java.util.Calendar.DAY_OF_MONTH, -30);
+        String from = iso.format(c.getTime());
+        Map<String, String> p = new HashMap<String, String>();
+        p.put("from", from);
+        p.put("to", to);
+        return p;
+    }
+
+    /**
+     * Выборка замеров с фильтром по списку МСК и периоду дат.
+     * Используется статистикой (mskList + dateFrom/dateTo) и архивом БД.
+     */
+    private List<Map<String, Object>> queryMeasuresAdvanced(List<String> mskList, String spcFilter,
+            String from, String to, int limit) {
+        List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
+        Connection conn = null;
+        PreparedStatement pst = null;
+        ResultSet rs = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            StringBuilder sql = new StringBuilder("SELECT * FROM psidata WHERE 1=1");
+            List<Object> params = new ArrayList<Object>();
+            if (mskList != null && !mskList.isEmpty()) {
+                sql.append(" AND MSK IN (");
+                for (int i = 0; i < mskList.size(); i++) {
+                    if (i > 0) {
+                        sql.append(",");
+                    }
+                    sql.append("?");
+                    params.add(mskList.get(i));
+                }
+                sql.append(")");
+            }
+            if (spcFilter != null && spcFilter.length() > 0 && !"Все".equals(spcFilter)) {
+                sql.append(" AND Spc = ?");
+                params.add(spcFilter);
+            }
+            if (from != null && from.length() > 0) {
+                sql.append(" AND Date >= ?");
+                params.add(from);
+            }
+            if (to != null && to.length() > 0) {
+                sql.append(" AND Date <= ?");
+                params.add(to);
+            }
+            sql.append(" ORDER BY ID DESC LIMIT ?");
+            params.add(Integer.valueOf(Math.max(1, Math.min(2000, limit))));
+            pst = conn.prepareStatement(sql.toString());
+            for (int i = 0; i < params.size(); i++) {
+                Object p = params.get(i);
+                if (p instanceof Integer) {
+                    pst.setInt(i + 1, ((Integer) p).intValue());
+                } else {
+                    pst.setString(i + 1, String.valueOf(p));
+                }
+            }
+            rs = pst.executeQuery();
+            while (rs.next()) {
+                list.add(mapMeasureRowDto(rs));
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { if (rs != null) rs.close(); } catch (SQLException ignored) {}
+            try { if (pst != null) pst.close(); } catch (SQLException ignored) {}
+            try { if (conn != null) conn.close(); } catch (SQLException ignored) {}
+        }
+        return list;
+    }
+
+    /** DTO замера psidata в формате портала (как queryMeasures). */
+    private Map<String, Object> mapMeasureRowDto(ResultSet rs) throws SQLException {
+        Map<String, Object> m = new HashMap<String, Object>();
+        double fmax = safeDouble(rs, "Fmax", 0.0);
+        double fmin = safeDouble(rs, "Fmin", 0.0);
+        String statusStr = safeStr(rs, "Status").toLowerCase();
+        boolean passed = !(statusStr.contains("брак") || "0".equals(statusStr) || "false".equals(statusStr));
+        m.put("id", Integer.valueOf(safeInt(rs, "ID", 0)));
+        m.put("measureId", Integer.valueOf(safeInt(rs, "Measure_ID", 0)));
+        m.put("msk", safeStr(rs, "MSK"));
+        m.put("n", safeStr(rs, "N"));
+        m.put("spc", safeStr(rs, "Spc"));
+        m.put("date", safeStr(rs, "Date"));
+        m.put("machine", firstNonEmpty(safeStr(rs, "Machine"), "Стенд ПСИ"));
+        m.put("fNominalMHz", Double.valueOf(safeDouble(rs, "Fnom", 10.0)));
+        m.put("f25", Double.valueOf(safeDouble(rs, "F", 0.0)));
+        m.put("fl25", Double.valueOf(safeDouble(rs, "FL", 0.0)));
+        m.put("r25", Double.valueOf(safeDouble(rs, "R", 0.0)));
+        m.put("rb", Double.valueOf(safeDouble(rs, "Rb", 0.0)));
+        m.put("c0", Double.valueOf(safeDouble(rs, "C0", 0.0)));
+        m.put("cq", Double.valueOf(safeDouble(rs, "Cq", 0.0)));
+        m.put("l", Double.valueOf(safeDouble(rs, "L", 0.0)));
+        m.put("q", Double.valueOf(safeDouble(rs, "Q", 0.0)));
+        m.put("mono", Double.valueOf(safeDouble(rs, "Mono", 0.0)));
+        m.put("spur", Double.valueOf(safeDouble(rs, "Spur", 0.0)));
+        m.put("fptp", Double.valueOf(safeDouble(rs, "Fptp", Math.abs(fmax - fmin))));
+        m.put("fmax", Double.valueOf(fmax));
+        m.put("fmin", Double.valueOf(fmin));
+        m.put("passed", Boolean.valueOf(passed));
+        return m;
+    }
+
+    private String urlDecode(String s) {
+        if (s == null) {
+            return "";
+        }
+        try {
+            return java.net.URLDecoder.decode(s, "UTF-8");
+        } catch (Exception ex) {
+            return s;
+        }
     }
 }

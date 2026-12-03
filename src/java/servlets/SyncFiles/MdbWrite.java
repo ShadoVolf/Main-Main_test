@@ -1229,5 +1229,7 @@ private boolean writeSetupHeaders() {
        LogError log  = new LogError();
        log.ErrorLog(Mes);
        log.ErrorMail(Mes);
+       servlets.portal.MonitorService.logEvent("MdbWrite", "ERROR", "write",
+               servlets.portal.PortalUtil.truncate(Mes, 900), "", 0);
    }
 }
