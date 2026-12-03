@@ -50,11 +50,12 @@ import javax.servlet.http.HttpSession;
 import servlets.GetPrograms;
 import servlets.ListChanges;
 import servlets.Options.NPK2ServerConstants;
+import servlets.portal.SpecEditorService;
 
 /**
- * Единый JSON REST-сервлет портала НПК-2 для Apache Tomcat 8.5.79 (Servlet 3.0/3.1, Java 7).
- * Обеспечивает полноценное чтение и запись в БД MySQL/MSSQL через параметризованные SQL-запросы
- * и классы проекта Main без внешних библиотек.
+ * Р•РґРёРЅС‹Р№ JSON REST-СЃРµСЂРІР»РµС‚ РїРѕСЂС‚Р°Р»Р° РќРџРљ-2 РґР»СЏ Apache Tomcat 8.5.79 (Servlet 3.0/3.1, Java 7).
+ * РћР±РµСЃРїРµС‡РёРІР°РµС‚ РїРѕР»РЅРѕС†РµРЅРЅРѕРµ С‡С‚РµРЅРёРµ Рё Р·Р°РїРёСЃСЊ РІ Р‘Р” MySQL/MSSQL С‡РµСЂРµР· РїР°СЂР°РјРµС‚СЂРёР·РѕРІР°РЅРЅС‹Рµ SQL-Р·Р°РїСЂРѕСЃС‹
+ * Рё РєР»Р°СЃСЃС‹ РїСЂРѕРµРєС‚Р° Main Р±РµР· РІРЅРµС€РЅРёС… Р±РёР±Р»РёРѕС‚РµРє.
  */
 public class PortalApiServlet extends HttpServlet {
 
@@ -74,7 +75,7 @@ public class PortalApiServlet extends HttpServlet {
         }
         String method = req.getMethod().toUpperCase();
 
-        // Потоковая отдача файлов (до открытия PrintWriter для JSON)
+        // РџРѕС‚РѕРєРѕРІР°СЏ РѕС‚РґР°С‡Р° С„Р°Р№Р»РѕРІ (РґРѕ РѕС‚РєСЂС‹С‚РёСЏ PrintWriter РґР»СЏ JSON)
         if (pathInfo.startsWith("/files-archive/") && pathInfo.endsWith("/download") && "GET".equals(method)) {
             int id = extractTailInt(pathInfo.substring(0, pathInfo.length() - "/download".length()), "/files-archive/");
             handleDownloadFileArchive(id, resp);
@@ -95,7 +96,7 @@ public class PortalApiServlet extends HttpServlet {
 
         PrintWriter out = resp.getWriter();
         try {
-            // Служебные и аутентификация
+            // РЎР»СѓР¶РµР±РЅС‹Рµ Рё Р°СѓС‚РµРЅС‚РёС„РёРєР°С†РёСЏ
             if ("/server-time".equals(pathInfo) && "GET".equals(method)) {
                 handleServerTime(out);
             } else if ("/auth/me".equals(pathInfo) && "GET".equals(method)) {
@@ -136,11 +137,11 @@ public class PortalApiServlet extends HttpServlet {
                 if (!requireAdmin(req, resp, out)) return;
                 handleTestServer(req, out);
 
-            // Сводка портала
+            // РЎРІРѕРґРєР° РїРѕСЂС‚Р°Р»Р°
             } else if ("/portal/summary".equals(pathInfo) && "GET".equals(method)) {
                 handlePortalSummary(out);
 
-            // Номенклатура
+            // РќРѕРјРµРЅРєР»Р°С‚СѓСЂР°
             } else if ("/nomenklatura".equals(pathInfo) && "GET".equals(method)) {
                 handleGetNomenklatura(req, out);
             } else if ("/nomenklatura".equals(pathInfo) && "POST".equals(method)) {
@@ -151,7 +152,7 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo, "/nomenklatura/");
                 handleDeleteNomenklatura(id, resp, out);
 
-            // Температурные интервалы
+            // РўРµРјРїРµСЂР°С‚СѓСЂРЅС‹Рµ РёРЅС‚РµСЂРІР°Р»С‹
             } else if ("/temp-intervals".equals(pathInfo) && "GET".equals(method)) {
                 handleGetTempIntervals(out);
             } else if ("/temp-intervals".equals(pathInfo) && "POST".equals(method)) {
@@ -166,7 +167,7 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo, "/temp-intervals/");
                 handleDeleteTempInterval(id, resp, out);
 
-            // Журнал ПСИ
+            // Р–СѓСЂРЅР°Р» РџРЎР
             } else if ("/psi".equals(pathInfo) && "GET".equals(method)) {
                 handleGetPsiJournal(req, out);
             } else if ("/psi".equals(pathInfo) && "POST".equals(method)) {
@@ -181,7 +182,7 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo, "/psi/");
                 handleDeletePsiJournal(id, resp, out);
 
-            // Маркировка
+            // РњР°СЂРєРёСЂРѕРІРєР°
             } else if ("/marker".equals(pathInfo) && "GET".equals(method)) {
                 handleGetMarker(out);
             } else if ("/marker".equals(pathInfo) && "POST".equals(method)) {
@@ -200,24 +201,32 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo, "/marker/");
                 handleDeleteMarker(id, resp, out);
 
-            // Архив замеров и ТЧХ (оптимизированная пакетная загрузка без N+1)
+            // РђСЂС…РёРІ Р·Р°РјРµСЂРѕРІ Рё РўР§РҐ (РѕРїС‚РёРјРёР·РёСЂРѕРІР°РЅРЅР°СЏ РїР°РєРµС‚РЅР°СЏ Р·Р°РіСЂСѓР·РєР° Р±РµР· N+1)
             } else if ("/measures".equals(pathInfo) && "GET".equals(method)) {
                 handleGetMeasures(req, out);
 
-            // Файловый архив (только просмотр, поиск, фильтрация и скачивание)
+            // Р¤Р°Р№Р»РѕРІС‹Р№ Р°СЂС…РёРІ (С‚РѕР»СЊРєРѕ РїСЂРѕСЃРјРѕС‚СЂ, РїРѕРёСЃРє, С„РёР»СЊС‚СЂР°С†РёСЏ Рё СЃРєР°С‡РёРІР°РЅРёРµ)
             } else if ("/files-archive".equals(pathInfo) && "GET".equals(method)) {
                 handleGetFilesArchive(req, out);
 
-            // Спецификации
+            // РЎРїРµС†РёС„РёРєР°С†РёРё
             } else if ("/specifications".equals(pathInfo) && "GET".equals(method)) {
                 handleGetSpecifications(out);
+            } else if ("/specifications/lookups".equals(pathInfo) && "GET".equals(method)) {
+                handleSpecLookups(out);
+            } else if (pathInfo.startsWith("/specifications/") && pathInfo.endsWith("/norms") && "GET".equals(method)) {
+                int id = extractTailInt(pathInfo.substring(0, pathInfo.length() - "/norms".length()), "/specifications/");
+                handleSpecNorms(id, out);
+            } else if (pathInfo.startsWith("/specifications/") && "GET".equals(method)) {
+                int id = extractTailInt(pathInfo, "/specifications/");
+                handleGetSpecification(id, resp, out);
             } else if ("/specifications".equals(pathInfo) && "POST".equals(method)) {
                 Map<String, Object> sessionUser = getSessionUser(req);
                 if (sessionUser == null) {
                     sendUnauthorized(resp, out);
                     return;
                 }
-                handleSaveSpecification(0, req, resp, out, sessionUser);
+                handleCreateSpecification(req, resp, out, sessionUser);
             } else if (pathInfo.startsWith("/specifications/") && ("PUT".equals(method) || "POST".equals(method))) {
                 Map<String, Object> sessionUser = getSessionUser(req);
                 if (sessionUser == null) {
@@ -227,7 +236,7 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo, "/specifications/");
                 handleSaveSpecification(id, req, resp, out, sessionUser);
 
-            // Документация и ПО
+            // Р”РѕРєСѓРјРµРЅС‚Р°С†РёСЏ Рё РџРћ
             } else if ("/documents".equals(pathInfo) && "GET".equals(method)) {
                 handleDocuments(req, out);
             } else if ("/software".equals(pathInfo) && "GET".equals(method)) {
@@ -238,7 +247,7 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo.substring(0, pathInfo.length() - "/download".length()), "/software/");
                 handleSoftwareDownload(id, resp, out);
 
-            // Протоколы ПСИ
+            // РџСЂРѕС‚РѕРєРѕР»С‹ РџРЎР
             } else if ("/protocols".equals(pathInfo) && "GET".equals(method)) {
                 handleGetProtocols(out);
             } else if ("/protocols".equals(pathInfo) && "POST".equals(method)) {
@@ -253,7 +262,7 @@ public class PortalApiServlet extends HttpServlet {
                 int id = extractTailInt(pathInfo.substring(0, pathInfo.length() - "/approve".length()), "/protocols/");
                 handleApproveProtocol(id, resp, out);
 
-            // Аналитика DashBoard_New
+            // РђРЅР°Р»РёС‚РёРєР° DashBoard_New
             } else if (pathInfo.startsWith("/analytics/")) {
                 if ("/analytics/outliers/apply".equals(pathInfo) && !requireAuth(req, resp, out)) {
                     return;
@@ -261,7 +270,7 @@ public class PortalApiServlet extends HttpServlet {
                 handleAnalytics(pathInfo, req, resp, out);
             } else {
                 resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                sendError(out, "Эндпоинт не найден: " + pathInfo);
+                sendError(out, "Р­РЅРґРїРѕРёРЅС‚ РЅРµ РЅР°Р№РґРµРЅ: " + pathInfo);
             }
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
@@ -271,7 +280,7 @@ public class PortalApiServlet extends HttpServlet {
         }
     }
 
-    // ==================== Сессии и безопасность ====================
+    // ==================== РЎРµСЃСЃРёРё Рё Р±РµР·РѕРїР°СЃРЅРѕСЃС‚СЊ ====================
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> getSessionUser(HttpServletRequest req) {
@@ -310,7 +319,7 @@ public class PortalApiServlet extends HttpServlet {
         int lvl = (int) objDouble(u.get("accessLevel"), 5.0);
         if (lvl > 1) {
             resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            sendError(out, "Недостаточно прав доступа (требуется уровень Администратор или Технолог)");
+            sendError(out, "РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ РїСЂР°РІ РґРѕСЃС‚СѓРїР° (С‚СЂРµР±СѓРµС‚СЃСЏ СѓСЂРѕРІРµРЅСЊ РђРґРјРёРЅРёСЃС‚СЂР°С‚РѕСЂ РёР»Рё РўРµС…РЅРѕР»РѕРі)");
             return false;
         }
         return true;
@@ -318,7 +327,7 @@ public class PortalApiServlet extends HttpServlet {
 
     private void sendUnauthorized(HttpServletResponse resp, PrintWriter out) {
         resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        sendError(out, "Требуется авторизация (нажмите «Вход»)");
+        sendError(out, "РўСЂРµР±СѓРµС‚СЃСЏ Р°РІС‚РѕСЂРёР·Р°С†РёСЏ (РЅР°Р¶РјРёС‚Рµ В«Р’С…РѕРґВ»)");
     }
 
     private void sendError(PrintWriter out, String msg) {
@@ -353,7 +362,7 @@ public class PortalApiServlet extends HttpServlet {
 
         if (barCode.length() == 0 && (login.length() == 0 || password.length() == 0)) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            sendError(out, "Укажите логин и пароль или штрихкод сотрудника");
+            sendError(out, "РЈРєР°Р¶РёС‚Рµ Р»РѕРіРёРЅ Рё РїР°СЂРѕР»СЊ РёР»Рё С€С‚СЂРёС…РєРѕРґ СЃРѕС‚СЂСѓРґРЅРёРєР°");
             return;
         }
 
@@ -370,7 +379,7 @@ public class PortalApiServlet extends HttpServlet {
 
         if (userMap == null || userMap.isEmpty() || userMap.get("ID") == null) {
             resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            sendError(out, "Неверный логин, пароль или штрихкод пропуска");
+            sendError(out, "РќРµРІРµСЂРЅС‹Р№ Р»РѕРіРёРЅ, РїР°СЂРѕР»СЊ РёР»Рё С€С‚СЂРёС…РєРѕРґ РїСЂРѕРїСѓСЃРєР°");
             return;
         }
 
@@ -381,9 +390,9 @@ public class PortalApiServlet extends HttpServlet {
         userDto.put("fName", mapStr(userMap, "Fname", ""));
         userDto.put("name", mapStr(userMap, "NName", ""));
         userDto.put("pName", mapStr(userMap, "PName", ""));
-        String otdel = mapStr(userMap, "Отдел", "НПК-2");
-        userDto.put("post", otdel.length() > 0 ? otdel : "Сотрудник НПК-2");
-        userDto.put("department", otdel.length() > 0 ? otdel : "НПК-2");
+        String otdel = mapStr(userMap, "РћС‚РґРµР»", "РќРџРљ-2");
+        userDto.put("post", otdel.length() > 0 ? otdel : "РЎРѕС‚СЂСѓРґРЅРёРє РќРџРљ-2");
+        userDto.put("department", otdel.length() > 0 ? otdel : "РќРџРљ-2");
         userDto.put("accessLevel", Integer.valueOf((int) objDouble(userMap.get("AccessLevel"), 2.0)));
         userDto.put("email", mapStr(userMap, "Email", mapStr(userMap, "email", "")));
         userDto.put("barCode", mapStr(userMap, "BarCodeData", barCode));
@@ -408,12 +417,12 @@ public class PortalApiServlet extends HttpServlet {
         String pName = strOrEmpty(body.get("pName")).trim();
         String post = strOrEmpty(body.get("post")).trim();
         if (post.length() == 0) {
-            post = "Инженер ПСИ";
+            post = "РРЅР¶РµРЅРµСЂ РџРЎР";
         }
 
         if (login.length() == 0 || password.length() < 3 || fName.length() == 0) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            sendError(out, "Заполните логин, фамилию и пароль (минимум 3 символа)");
+            sendError(out, "Р—Р°РїРѕР»РЅРёС‚Рµ Р»РѕРіРёРЅ, С„Р°РјРёР»РёСЋ Рё РїР°СЂРѕР»СЊ (РјРёРЅРёРјСѓРј 3 СЃРёРјРІРѕР»Р°)");
             return;
         }
 
@@ -424,18 +433,18 @@ public class PortalApiServlet extends HttpServlet {
         ResultSet keysRs = null;
         try {
             conn = Connect.getConnection("mySql");
-            checkPst = conn.prepareStatement("SELECT ID FROM `пользователи` WHERE Name = ? LIMIT 1");
+            checkPst = conn.prepareStatement("SELECT ID FROM `РїРѕР»СЊР·РѕРІР°С‚РµР»Рё` WHERE Name = ? LIMIT 1");
             checkPst.setString(1, login);
             checkRs = checkPst.executeQuery();
             if (checkRs.next()) {
                 resp.setStatus(HttpServletResponse.SC_CONFLICT);
-                sendError(out, "Пользователь с таким логином уже существует");
+                sendError(out, "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ СЃ С‚Р°РєРёРј Р»РѕРіРёРЅРѕРј СѓР¶Рµ СЃСѓС‰РµСЃС‚РІСѓРµС‚");
                 return;
             }
 
             String barCode = "EMP-" + (10000 + (Math.abs(login.hashCode()) % 89999));
             insPst = conn.prepareStatement(
-                    "INSERT INTO `пользователи` (Name, Password, Fname, NName, PName, AccessLevel, `Отдел`, Email, BarCodeData) VALUES (?, ?, ?, ?, ?, 2, ?, ?, ?)",
+                    "INSERT INTO `РїРѕР»СЊР·РѕРІР°С‚РµР»Рё` (Name, Password, Fname, NName, PName, AccessLevel, `РћС‚РґРµР»`, Email, BarCodeData) VALUES (?, ?, ?, ?, ?, 2, ?, ?, ?)",
                     Statement.RETURN_GENERATED_KEYS);
             insPst.setString(1, login);
             insPst.setString(2, password);
@@ -460,7 +469,7 @@ public class PortalApiServlet extends HttpServlet {
             userDto.put("name", name.length() > 0 ? name : login);
             userDto.put("pName", pName);
             userDto.put("post", post);
-            userDto.put("department", "НПК-2");
+            userDto.put("department", "РќРџРљ-2");
             userDto.put("accessLevel", Integer.valueOf(2));
             userDto.put("email", login + "@morion.ru");
             userDto.put("barCode", barCode);
@@ -486,7 +495,7 @@ public class PortalApiServlet extends HttpServlet {
             out.print(JsonUtil.toJson(res));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка регистрации: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СЂРµРіРёСЃС‚СЂР°С†РёРё: " + ex.getMessage());
         } finally {
             closeQuietly(keysRs, insPst, null);
             closeQuietly(checkRs, checkPst, conn);
@@ -501,7 +510,7 @@ public class PortalApiServlet extends HttpServlet {
         try {
             conn = Connect.getConnection("mySql");
             st = conn.createStatement();
-            rs = st.executeQuery("SELECT ID, Name, Fname, NName, PName, AccessLevel, `Отдел`, Email, BarCodeData FROM `пользователи` ORDER BY ID LIMIT 200");
+            rs = st.executeQuery("SELECT ID, Name, Fname, NName, PName, AccessLevel, `РћС‚РґРµР»`, Email, BarCodeData FROM `РїРѕР»СЊР·РѕРІР°С‚РµР»Рё` ORDER BY ID LIMIT 200");
             while (rs.next()) {
                 Map<String, Object> row = new HashMap<String, Object>();
                 row.put("id", Integer.valueOf(safeInt(rs, "ID", 1)));
@@ -509,9 +518,9 @@ public class PortalApiServlet extends HttpServlet {
                 row.put("fName", safeStr(rs, "Fname"));
                 row.put("name", safeStr(rs, "NName"));
                 row.put("pName", safeStr(rs, "PName"));
-                String otdel = safeStr(rs, "Отдел");
-                row.put("post", otdel.length() > 0 ? otdel : "Сотрудник НПК-2");
-                row.put("department", otdel.length() > 0 ? otdel : "НПК-2");
+                String otdel = safeStr(rs, "РћС‚РґРµР»");
+                row.put("post", otdel.length() > 0 ? otdel : "РЎРѕС‚СЂСѓРґРЅРёРє РќРџРљ-2");
+                row.put("department", otdel.length() > 0 ? otdel : "РќРџРљ-2");
                 row.put("accessLevel", Integer.valueOf(safeInt(rs, "AccessLevel", 2)));
                 row.put("email", safeStr(rs, "Email"));
                 row.put("barCode", safeStr(rs, "BarCodeData"));
@@ -535,12 +544,12 @@ public class PortalApiServlet extends HttpServlet {
             conn = Connect.getConnection("mySql");
             if (body.get("accessLevel") != null) {
                 int lvl = (int) objDouble(body.get("accessLevel"), 2.0);
-                pst = conn.prepareStatement("UPDATE `пользователи` SET AccessLevel = ? WHERE ID = ?");
+                pst = conn.prepareStatement("UPDATE `РїРѕР»СЊР·РѕРІР°С‚РµР»Рё` SET AccessLevel = ? WHERE ID = ?");
                 pst.setInt(1, lvl);
                 pst.setInt(2, id);
                 pst.executeUpdate();
             }
-            sel = conn.prepareStatement("SELECT ID, Name, Fname, NName, PName, AccessLevel, `Отдел`, Email, BarCodeData FROM `пользователи` WHERE ID = ?");
+            sel = conn.prepareStatement("SELECT ID, Name, Fname, NName, PName, AccessLevel, `РћС‚РґРµР»`, Email, BarCodeData FROM `РїРѕР»СЊР·РѕРІР°С‚РµР»Рё` WHERE ID = ?");
             sel.setInt(1, id);
             rs = sel.executeQuery();
             if (rs.next()) {
@@ -550,9 +559,9 @@ public class PortalApiServlet extends HttpServlet {
                 row.put("fName", safeStr(rs, "Fname"));
                 row.put("name", safeStr(rs, "NName"));
                 row.put("pName", safeStr(rs, "PName"));
-                String otdel = safeStr(rs, "Отдел");
-                row.put("post", otdel.length() > 0 ? otdel : "Сотрудник НПК-2");
-                row.put("department", otdel.length() > 0 ? otdel : "НПК-2");
+                String otdel = safeStr(rs, "РћС‚РґРµР»");
+                row.put("post", otdel.length() > 0 ? otdel : "РЎРѕС‚СЂСѓРґРЅРёРє РќРџРљ-2");
+                row.put("department", otdel.length() > 0 ? otdel : "РќРџРљ-2");
                 row.put("accessLevel", Integer.valueOf(safeInt(rs, "AccessLevel", 2)));
                 row.put("email", safeStr(rs, "Email"));
                 row.put("barCode", safeStr(rs, "BarCodeData"));
@@ -561,17 +570,17 @@ public class PortalApiServlet extends HttpServlet {
                 return;
             }
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            sendError(out, "Пользователь не найден");
+            sendError(out, "РџРѕР»СЊР·РѕРІР°С‚РµР»СЊ РЅРµ РЅР°Р№РґРµРЅ");
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка обновления пользователя: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° РѕР±РЅРѕРІР»РµРЅРёСЏ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ: " + ex.getMessage());
         } finally {
             closeQuietly(rs, sel, null);
             closeQuietly(null, pst, conn);
         }
     }
 
-    // ==================== Главная и время сервера ====================
+    // ==================== Р“Р»Р°РІРЅР°СЏ Рё РІСЂРµРјСЏ СЃРµСЂРІРµСЂР° ====================
 
     private void handleServerTime(PrintWriter out) {
         Date now = new Date();
@@ -603,7 +612,7 @@ public class PortalApiServlet extends HttpServlet {
                     ch.put("programName", pname);
                     ch.put("description", last.get(0).toString());
                     ch.put("date", last.get(1).toString());
-                    ch.put("author", "НПК-2");
+                    ch.put("author", "РќРџРљ-2");
                     ch.put("version", "Tomcat 8.5.79");
                     changes.add(ch);
                 }
@@ -650,7 +659,7 @@ public class PortalApiServlet extends HttpServlet {
         return 0.0;
     }
 
-    // ==================== Номенклатура (MSSQL + fallback MySQL) ====================
+    // ==================== РќРѕРјРµРЅРєР»Р°С‚СѓСЂР° (MSSQL + fallback MySQL) ====================
 
     private void handleGetNomenklatura(HttpServletRequest req, PrintWriter out) {
         String q = strOrEmpty(req.getParameter("q")).trim().toLowerCase();
@@ -663,7 +672,7 @@ public class PortalApiServlet extends HttpServlet {
         try {
             conn = Connect.getConnection("MSSql");
             if (conn != null) {
-                pst = conn.prepareStatement("SELECT TOP 250 * FROM Номенклатура ORDER BY наименование");
+                pst = conn.prepareStatement("SELECT TOP 250 * FROM РќРѕРјРµРЅРєР»Р°С‚СѓСЂР° ORDER BY РЅР°РёРјРµРЅРѕРІР°РЅРёРµ");
                 rs = pst.executeQuery();
                 int idx = 1;
                 while (rs.next()) {
@@ -703,28 +712,28 @@ public class PortalApiServlet extends HttpServlet {
     }
 
     private Map<String, Object> mapNomenklaturaRow(ResultSet rs, int fallbackIdx) {
-        String name = firstNonEmpty(safeStr(rs, "наименование"), safeStr(rs, "номенклатура"), safeStr(rs, "Name"));
-        String t = firstNonEmpty(safeStr(rs, "Тип"), safeStr(rs, "Type"), "РПГ");
-        int rowId = safeInt(rs, "Код", safeInt(rs, "ID", fallbackIdx));
+        String name = firstNonEmpty(safeStr(rs, "РЅР°РёРјРµРЅРѕРІР°РЅРёРµ"), safeStr(rs, "РЅРѕРјРµРЅРєР»Р°С‚СѓСЂР°"), safeStr(rs, "Name"));
+        String t = firstNonEmpty(safeStr(rs, "РўРёРї"), safeStr(rs, "Type"), "Р РџР“");
+        int rowId = safeInt(rs, "РљРѕРґ", safeInt(rs, "ID", fallbackIdx));
         Map<String, Object> item = new HashMap<String, Object>();
         item.put("id", Integer.valueOf(rowId));
         item.put("name", name);
         item.put("typeName", t);
-        item.put("korpus", firstNonEmpty(safeStr(rs, "Корпус"), safeStr(rs, "Korpus"), "HC-49"));
-        item.put("tu", firstNonEmpty(safeStr(rs, "ТУ"), safeStr(rs, "TU"), ""));
-        item.put("otdel", firstNonEmpty(safeStr(rs, "Отдел"), "НПК-2"));
-        item.put("freqNominalMHz", Double.valueOf(safeDouble(rs, "Частота", safeDouble(rs, "Fnom", 10.0))));
-        item.put("garmonica", Integer.valueOf(safeInt(rs, "Гармоника", 1)));
+        item.put("korpus", firstNonEmpty(safeStr(rs, "РљРѕСЂРїСѓСЃ"), safeStr(rs, "Korpus"), "HC-49"));
+        item.put("tu", firstNonEmpty(safeStr(rs, "РўРЈ"), safeStr(rs, "TU"), ""));
+        item.put("otdel", firstNonEmpty(safeStr(rs, "РћС‚РґРµР»"), "РќРџРљ-2"));
+        item.put("freqNominalMHz", Double.valueOf(safeDouble(rs, "Р§Р°СЃС‚РѕС‚Р°", safeDouble(rs, "Fnom", 10.0))));
+        item.put("garmonica", Integer.valueOf(safeInt(rs, "Р“Р°СЂРјРѕРЅРёРєР°", 1)));
         item.put("spcId", Integer.valueOf(safeInt(rs, "spcId", 1)));
-        item.put("spcCode", firstNonEmpty(safeStr(rs, "СПЦ"), safeStr(rs, "Spc"), ""));
-        item.put("tempProfile", firstNonEmpty(safeStr(rs, "Профиль"), "ТИ-60/+85"));
-        item.put("kdCode", firstNonEmpty(safeStr(rs, "КД"), safeStr(rs, "KD"), ""));
+        item.put("spcCode", firstNonEmpty(safeStr(rs, "РЎРџР¦"), safeStr(rs, "Spc"), ""));
+        item.put("tempProfile", firstNonEmpty(safeStr(rs, "РџСЂРѕС„РёР»СЊ"), "РўР-60/+85"));
+        item.put("kdCode", firstNonEmpty(safeStr(rs, "РљР”"), safeStr(rs, "KD"), ""));
         item.put("active", Boolean.TRUE);
         return item;
     }
 
     private boolean matchesNomenklaturaFilter(Map<String, Object> item, String q, String type) {
-        if (type.length() > 0 && !"Все".equals(type)) {
+        if (type.length() > 0 && !"Р’СЃРµ".equals(type)) {
             if (!type.equalsIgnoreCase(strOrEmpty(item.get("typeName")))) {
                 return false;
             }
@@ -740,7 +749,7 @@ public class PortalApiServlet extends HttpServlet {
     private void handleCreateNomenklatura(HttpServletRequest req, HttpServletResponse resp, PrintWriter out) throws IOException {
         Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
         String name = strOrEmpty(body.get("name")).trim();
-        String typeName = firstNonEmpty(strOrEmpty(body.get("typeName")), "РПГ-10М");
+        String typeName = firstNonEmpty(strOrEmpty(body.get("typeName")), "Р РџР“-10Рњ");
         String korpus = firstNonEmpty(strOrEmpty(body.get("korpus")), "HC-49U");
         String tu = strOrEmpty(body.get("tu"));
         String spcCode = strOrEmpty(body.get("spcCode"));
@@ -748,7 +757,7 @@ public class PortalApiServlet extends HttpServlet {
 
         if (name.length() == 0) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            sendError(out, "Наименование изделия обязательно");
+            sendError(out, "РќР°РёРјРµРЅРѕРІР°РЅРёРµ РёР·РґРµР»РёСЏ РѕР±СЏР·Р°С‚РµР»СЊРЅРѕ");
             return;
         }
 
@@ -761,7 +770,7 @@ public class PortalApiServlet extends HttpServlet {
             conn = Connect.getConnection("MSSql");
             if (conn != null) {
                 pst = conn.prepareStatement(
-                        "INSERT INTO Номенклатура (наименование, Тип, Корпус, ТУ, СПЦ) VALUES (?, ?, ?, ?, ?)",
+                        "INSERT INTO РќРѕРјРµРЅРєР»Р°С‚СѓСЂР° (РЅР°РёРјРµРЅРѕРІР°РЅРёРµ, РўРёРї, РљРѕСЂРїСѓСЃ, РўРЈ, РЎРџР¦) VALUES (?, ?, ?, ?, ?)",
                         Statement.RETURN_GENERATED_KEYS);
                 pst.setString(1, name);
                 pst.setString(2, typeName);
@@ -787,7 +796,7 @@ public class PortalApiServlet extends HttpServlet {
             try {
                 myConn = Connect.getConnection("mySql");
                 myPst = myConn.prepareStatement(
-                        "INSERT INTO nomeklatura_rk (`наименование`, `Тип`, `Корпус`, `ТУ`, `СПЦ`) VALUES (?, ?, ?, ?, ?)",
+                        "INSERT INTO nomeklatura_rk (`РЅР°РёРјРµРЅРѕРІР°РЅРёРµ`, `РўРёРї`, `РљРѕСЂРїСѓСЃ`, `РўРЈ`, `РЎРџР¦`) VALUES (?, ?, ?, ?, ?)",
                         Statement.RETURN_GENERATED_KEYS);
                 myPst.setString(1, name);
                 myPst.setString(2, typeName);
@@ -802,7 +811,7 @@ public class PortalApiServlet extends HttpServlet {
                 saved = true;
             } catch (Exception ex) {
                 resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                sendError(out, "Ошибка сохранения номенклатуры: " + ex.getMessage());
+                sendError(out, "РћС€РёР±РєР° СЃРѕС…СЂР°РЅРµРЅРёСЏ РЅРѕРјРµРЅРєР»Р°С‚СѓСЂС‹: " + ex.getMessage());
                 return;
             } finally {
                 closeQuietly(myKeys, myPst, myConn);
@@ -815,12 +824,12 @@ public class PortalApiServlet extends HttpServlet {
         item.put("typeName", typeName);
         item.put("korpus", korpus);
         item.put("tu", tu);
-        item.put("otdel", "НПК-2");
+        item.put("otdel", "РќРџРљ-2");
         item.put("freqNominalMHz", Double.valueOf(freq));
         item.put("garmonica", Integer.valueOf(1));
         item.put("spcId", Integer.valueOf(1));
         item.put("spcCode", spcCode);
-        item.put("tempProfile", "ТИ-60/+85");
+        item.put("tempProfile", "РўР-60/+85");
         item.put("kdCode", "");
         item.put("active", Boolean.TRUE);
         resp.setStatus(HttpServletResponse.SC_CREATED);
@@ -834,7 +843,7 @@ public class PortalApiServlet extends HttpServlet {
         try {
             conn = Connect.getConnection("MSSql");
             if (conn != null) {
-                pst = conn.prepareStatement("DELETE FROM Номенклатура WHERE Код = ?");
+                pst = conn.prepareStatement("DELETE FROM РќРѕРјРµРЅРєР»Р°С‚СѓСЂР° WHERE РљРѕРґ = ?");
                 pst.setInt(1, id);
                 deleted = pst.executeUpdate() > 0;
             }
@@ -849,7 +858,7 @@ public class PortalApiServlet extends HttpServlet {
             try {
                 conn2 = Connect.getConnection("MSSql");
                 if (conn2 != null) {
-                    pst2 = conn2.prepareStatement("DELETE FROM Номенклатура WHERE ID = ?");
+                    pst2 = conn2.prepareStatement("DELETE FROM РќРѕРјРµРЅРєР»Р°С‚СѓСЂР° WHERE ID = ?");
                     pst2.setInt(1, id);
                     deleted = pst2.executeUpdate() > 0;
                 }
@@ -877,7 +886,7 @@ public class PortalApiServlet extends HttpServlet {
         out.print(JsonUtil.toJson(res));
     }
 
-    // ==================== Температурные интервалы ====================
+    // ==================== РўРµРјРїРµСЂР°С‚СѓСЂРЅС‹Рµ РёРЅС‚РµСЂРІР°Р»С‹ ====================
 
     private void handleGetTempIntervals(PrintWriter out) {
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
@@ -914,14 +923,14 @@ public class PortalApiServlet extends HttpServlet {
 
                 Map<String, Object> item = new HashMap<String, Object>();
                 item.put("id", Integer.valueOf(id));
-                item.put("name", nm.length() > 0 ? nm : "Профиль #" + id);
+                item.put("name", nm.length() > 0 ? nm : "РџСЂРѕС„РёР»СЊ #" + id);
                 item.put("code", safeStr(rs, "code"));
                 item.put("tempMin", Integer.valueOf(tMin));
                 item.put("tempMax", Integer.valueOf(tMax));
                 item.put("step", Integer.valueOf(step));
                 item.put("holdTimeSec", hold != null ? hold : Integer.valueOf(300));
                 item.put("points", pts);
-                item.put("description", "Профиль из таблицы temperatureprofile (" + pts.size() + " т.)");
+                item.put("description", "РџСЂРѕС„РёР»СЊ РёР· С‚Р°Р±Р»РёС†С‹ temperatureprofile (" + pts.size() + " С‚.)");
                 item.put("updatedAt", "");
                 list.add(item);
             }
@@ -943,7 +952,7 @@ public class PortalApiServlet extends HttpServlet {
 
         if (name.length() == 0 || tempMin >= tempMax) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            sendError(out, "Некорректные параметры температурного профиля");
+            sendError(out, "РќРµРєРѕСЂСЂРµРєС‚РЅС‹Рµ РїР°СЂР°РјРµС‚СЂС‹ С‚РµРјРїРµСЂР°С‚СѓСЂРЅРѕРіРѕ РїСЂРѕС„РёР»СЏ");
             return;
         }
 
@@ -997,13 +1006,13 @@ public class PortalApiServlet extends HttpServlet {
             item.put("step", Integer.valueOf(step));
             item.put("holdTimeSec", Integer.valueOf(holdTimeSec));
             item.put("points", pts);
-            item.put("description", firstNonEmpty(strOrEmpty(body.get("description")), "Профиль из БД temperatureprofile"));
+            item.put("description", firstNonEmpty(strOrEmpty(body.get("description")), "РџСЂРѕС„РёР»СЊ РёР· Р‘Р” temperatureprofile"));
             item.put("updatedAt", new SimpleDateFormat("yyyy-MM-dd").format(new Date()));
             resp.setStatus(HttpServletResponse.SC_CREATED);
             out.print(JsonUtil.toJson(item));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка создания температурного профиля: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СЃРѕР·РґР°РЅРёСЏ С‚РµРјРїРµСЂР°С‚СѓСЂРЅРѕРіРѕ РїСЂРѕС„РёР»СЏ: " + ex.getMessage());
         } finally {
             closeQuietly(null, pdPst, null);
             closeQuietly(keys, pst, conn);
@@ -1064,7 +1073,7 @@ public class PortalApiServlet extends HttpServlet {
             out.print(JsonUtil.toJson(item));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка обновления профиля: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° РѕР±РЅРѕРІР»РµРЅРёСЏ РїСЂРѕС„РёР»СЏ: " + ex.getMessage());
         } finally {
             closeQuietly(null, insPd, null);
             closeQuietly(null, delPd, null);
@@ -1092,14 +1101,14 @@ public class PortalApiServlet extends HttpServlet {
             out.print(JsonUtil.toJson(res));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка удаления температурного профиля: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СѓРґР°Р»РµРЅРёСЏ С‚РµРјРїРµСЂР°С‚СѓСЂРЅРѕРіРѕ РїСЂРѕС„РёР»СЏ: " + ex.getMessage());
         } finally {
             closeQuietly(null, pst1, null);
             closeQuietly(null, pst2, conn);
         }
     }
 
-    // ==================== Журнал ПСИ ====================
+    // ==================== Р–СѓСЂРЅР°Р» РџРЎР ====================
 
     private void handleGetPsiJournal(HttpServletRequest req, PrintWriter out) {
         String q = strOrEmpty(req.getParameter("q")).trim();
@@ -1126,12 +1135,12 @@ public class PortalApiServlet extends HttpServlet {
                 params.add(like);
                 params.add(like);
             }
-            if ("Годен".equals(status)) {
+            if ("Р“РѕРґРµРЅ".equals(status)) {
                 sql.append(" AND COALESCE(Bad, 0) = 0");
-            } else if ("Брак".equals(status)) {
+            } else if ("Р‘СЂР°Рє".equals(status)) {
                 sql.append(" AND COALESCE(Bad, 0) > 0");
             }
-            if (spc != null && spc.length() > 0 && !"Все".equals(spc)) {
+            if (spc != null && spc.length() > 0 && !"Р’СЃРµ".equals(spc)) {
                 sql.append(" AND Spc = ?");
                 params.add(spc);
             }
@@ -1163,16 +1172,16 @@ public class PortalApiServlet extends HttpServlet {
                 row.put("msk", safeStr(rs, "MSK"));
                 row.put("spc", safeStr(rs, "Spc"));
                 row.put("nomenklatura", safeStr(rs, "Spc"));
-                row.put("resonatorType", safeStr(rs, "Spc").indexOf("100") >= 0 ? "РП" : "РПГ");
+                row.put("resonatorType", safeStr(rs, "Spc").indexOf("100") >= 0 ? "Р Рџ" : "Р РџР“");
                 row.put("date", safeStr(rs, "Dater"));
-                row.put("machine", firstNonEmpty(safeStr(rs, "Machine"), "Стенд ПСИ"));
-                row.put("operator", firstNonEmpty(opDisplay, "Оператор ПСИ"));
-                row.put("psiType", "ПСИ");
+                row.put("machine", firstNonEmpty(safeStr(rs, "Machine"), "РЎС‚РµРЅРґ РџРЎР"));
+                row.put("operator", firstNonEmpty(opDisplay, "РћРїРµСЂР°С‚РѕСЂ РџРЎР"));
+                row.put("psiType", "РџРЎР");
                 row.put("totalCount", Integer.valueOf(allN));
                 row.put("passCount", Integer.valueOf(good));
                 row.put("brakCount", Integer.valueOf(bad));
-                row.put("brakType", bad > 0 ? "Брак ПСИ" : "Нет");
-                row.put("status", bad > 0 ? "Брак" : "Годен");
+                row.put("brakType", bad > 0 ? "Р‘СЂР°Рє РџРЎР" : "РќРµС‚");
+                row.put("status", bad > 0 ? "Р‘СЂР°Рє" : "Р“РѕРґРµРЅ");
                 row.put("barCode", safeStr(rs, "MSK"));
                 row.put("ugolDeg", null);
                 list.add(row);
@@ -1187,7 +1196,7 @@ public class PortalApiServlet extends HttpServlet {
     private void handleCreatePsiJournal(HttpServletRequest req, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) throws IOException {
         Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
         String msk = strOrEmpty(body.get("msk")).trim();
-        String spc = firstNonEmpty(strOrEmpty(body.get("spc")).trim(), "СПЦ-10.000-АТ3");
+        String spc = firstNonEmpty(strOrEmpty(body.get("spc")).trim(), "РЎРџР¦-10.000-РђРў3");
         int totalCount = Math.max(0, (int) objDouble(body.get("totalCount"), 0.0));
         int passCount = Math.max(0, (int) objDouble(body.get("passCount"), totalCount));
         int brakCount = Math.max(0, (int) objDouble(body.get("brakCount"), Math.max(0, totalCount - passCount)));
@@ -1195,7 +1204,7 @@ public class PortalApiServlet extends HttpServlet {
 
         if (msk.length() == 0 || totalCount <= 0) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            sendError(out, "Укажите МСК партии и общее количество резонаторов");
+            sendError(out, "РЈРєР°Р¶РёС‚Рµ РњРЎРљ РїР°СЂС‚РёРё Рё РѕР±С‰РµРµ РєРѕР»РёС‡РµСЃС‚РІРѕ СЂРµР·РѕРЅР°С‚РѕСЂРѕРІ");
             return;
         }
 
@@ -1240,23 +1249,23 @@ public class PortalApiServlet extends HttpServlet {
             row.put("msk", msk);
             row.put("spc", spc);
             row.put("nomenklatura", spc);
-            row.put("resonatorType", "РПГ");
+            row.put("resonatorType", "Р РџР“");
             row.put("date", dater);
             row.put("machine", machine);
-            row.put("operator", opLabel.length() > 0 ? opLabel : "Оператор ПСИ");
-            row.put("psiType", firstNonEmpty(strOrEmpty(body.get("psiType")), "ПСИ"));
+            row.put("operator", opLabel.length() > 0 ? opLabel : "РћРїРµСЂР°С‚РѕСЂ РџРЎР");
+            row.put("psiType", firstNonEmpty(strOrEmpty(body.get("psiType")), "РџРЎР"));
             row.put("totalCount", Integer.valueOf(totalCount));
             row.put("passCount", Integer.valueOf(passCount));
             row.put("brakCount", Integer.valueOf(brakCount));
-            row.put("brakType", brakCount > 0 ? firstNonEmpty(strOrEmpty(body.get("brakType")), "Брак ПСИ") : "Нет");
-            row.put("status", brakCount > 0 ? "Брак" : "Годен");
+            row.put("brakType", brakCount > 0 ? firstNonEmpty(strOrEmpty(body.get("brakType")), "Р‘СЂР°Рє РџРЎР") : "РќРµС‚");
+            row.put("status", brakCount > 0 ? "Р‘СЂР°Рє" : "Р“РѕРґРµРЅ");
             row.put("barCode", msk);
             row.put("ugolDeg", null);
             resp.setStatus(HttpServletResponse.SC_CREATED);
             out.print(JsonUtil.toJson(row));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка сохранения в psi_journal: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СЃРѕС…СЂР°РЅРµРЅРёСЏ РІ psi_journal: " + ex.getMessage());
         } finally {
             closeQuietly(keys, pst, conn);
         }
@@ -1275,13 +1284,13 @@ public class PortalApiServlet extends HttpServlet {
             out.print(JsonUtil.toJson(res));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка удаления из psi_journal: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СѓРґР°Р»РµРЅРёСЏ РёР· psi_journal: " + ex.getMessage());
         } finally {
             closeQuietly(null, pst, conn);
         }
     }
 
-    // ==================== Маркировка ====================
+    // ==================== РњР°СЂРєРёСЂРѕРІРєР° ====================
 
     private void handleGetMarker(PrintWriter out) {
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
@@ -1299,14 +1308,14 @@ public class PortalApiServlet extends HttpServlet {
                 if (cnt == 0 && endN >= startN) {
                     cnt = (endN - startN) + 1;
                 }
-                String note = firstNonEmpty(safeStr(rs, "Note"), safeStr(rs, "Status"), "Готово");
+                String note = firstNonEmpty(safeStr(rs, "Note"), safeStr(rs, "Status"), "Р“РѕС‚РѕРІРѕ");
                 Map<String, Object> task = new HashMap<String, Object>();
                 task.put("id", Integer.valueOf(safeInt(rs, "ID", 0)));
                 task.put("msk", safeStr(rs, "MSK"));
                 task.put("spc", firstNonEmpty(safeStr(rs, "Spc"), safeStr(rs, "Name"), safeStr(rs, "Type")));
-                task.put("resonatorType", firstNonEmpty(safeStr(rs, "Type"), "РПГ"));
+                task.put("resonatorType", firstNonEmpty(safeStr(rs, "Type"), "Р РџР“"));
                 task.put("nomenklatura", firstNonEmpty(safeStr(rs, "Name"), safeStr(rs, "Spc")));
-                task.put("logo", firstNonEmpty(safeStr(rs, "SerialF"), "МОРИОН"));
+                task.put("logo", firstNonEmpty(safeStr(rs, "SerialF"), "РњРћР РРћРќ"));
                 task.put("year", Integer.valueOf(safeInt(rs, "Year", 2026)));
                 task.put("month", Integer.valueOf(safeInt(rs, "Month", 12)));
                 task.put("count", Integer.valueOf(cnt));
@@ -1327,8 +1336,8 @@ public class PortalApiServlet extends HttpServlet {
     private void handleCreateMarker(HttpServletRequest req, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) throws IOException {
         Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
         String msk = strOrEmpty(body.get("msk")).trim();
-        String spc = firstNonEmpty(strOrEmpty(body.get("spc")).trim(), "СПЦ-10.000-АТ3");
-        String logo = firstNonEmpty(strOrEmpty(body.get("logo")).trim(), "МОРИОН");
+        String spc = firstNonEmpty(strOrEmpty(body.get("spc")).trim(), "РЎРџР¦-10.000-РђРў3");
+        String logo = firstNonEmpty(strOrEmpty(body.get("logo")).trim(), "РњРћР РРћРќ");
         int startNum = (int) objDouble(body.get("startNum"), 1.0);
         int count = Math.max(1, (int) objDouble(body.get("count"), 1.0));
         int endNum = startNum + count - 1;
@@ -1351,10 +1360,10 @@ public class PortalApiServlet extends HttpServlet {
             int newId = 0;
             if (cols.contains("begin") || cols.contains("number")) {
                 pst = conn.prepareStatement(
-                        "INSERT INTO marker (MSK, Type, Text, Begin, End, Number, Name, Date, SerialF, `оператор`, Time, Year, Day, Month, Note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO marker (MSK, Type, Text, Begin, End, Number, Name, Date, SerialF, `РѕРїРµСЂР°С‚РѕСЂ`, Time, Year, Day, Month, Note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         Statement.RETURN_GENERATED_KEYS);
                 pst.setString(1, msk);
-                pst.setString(2, "РПГ");
+                pst.setString(2, "Р РџР“");
                 pst.setString(3, text);
                 pst.setInt(4, startNum);
                 pst.setInt(5, endNum);
@@ -1367,7 +1376,7 @@ public class PortalApiServlet extends HttpServlet {
                 pst.setString(12, yearStr);
                 pst.setString(13, dayStr);
                 pst.setString(14, monthStr);
-                pst.setString(15, "В очереди");
+                pst.setString(15, "Р’ РѕС‡РµСЂРµРґРё");
             } else {
                 pst = conn.prepareStatement(
                         "INSERT INTO marker (MSK, Spc, Text, N, Count, Date) VALUES (?, ?, ?, ?, ?, ?)",
@@ -1389,7 +1398,7 @@ public class PortalApiServlet extends HttpServlet {
             task.put("id", Integer.valueOf(newId > 0 ? newId : (int) (System.currentTimeMillis() % 100000)));
             task.put("msk", msk);
             task.put("spc", spc);
-            task.put("resonatorType", "РПГ");
+            task.put("resonatorType", "Р РџР“");
             task.put("nomenklatura", spc);
             task.put("logo", logo);
             task.put("year", Integer.valueOf(Integer.parseInt(yearStr)));
@@ -1398,13 +1407,13 @@ public class PortalApiServlet extends HttpServlet {
             task.put("startNum", Integer.valueOf(startNum));
             task.put("endNum", Integer.valueOf(endNum));
             task.put("intervalText", text);
-            task.put("status", "В очереди");
+            task.put("status", "Р’ РѕС‡РµСЂРµРґРё");
             task.put("createdAt", dater);
             resp.setStatus(HttpServletResponse.SC_CREATED);
             out.print(JsonUtil.toJson(task));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка добавления в очередь маркировки: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° РґРѕР±Р°РІР»РµРЅРёСЏ РІ РѕС‡РµСЂРµРґСЊ РјР°СЂРєРёСЂРѕРІРєРё: " + ex.getMessage());
         } finally {
             closeQuietly(keys, pst, conn);
         }
@@ -1412,7 +1421,7 @@ public class PortalApiServlet extends HttpServlet {
 
     private void handlePatchMarker(int id, HttpServletRequest req, HttpServletResponse resp, PrintWriter out) throws IOException {
         Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
-        String status = firstNonEmpty(strOrEmpty(body.get("status")), "Готово");
+        String status = firstNonEmpty(strOrEmpty(body.get("status")), "Р“РѕС‚РѕРІРѕ");
         Connection conn = null;
         PreparedStatement pst = null;
         PreparedStatement sel = null;
@@ -1438,9 +1447,9 @@ public class PortalApiServlet extends HttpServlet {
                 task.put("id", Integer.valueOf(safeInt(rs, "ID", id)));
                 task.put("msk", safeStr(rs, "MSK"));
                 task.put("spc", firstNonEmpty(safeStr(rs, "Spc"), safeStr(rs, "Name")));
-                task.put("resonatorType", firstNonEmpty(safeStr(rs, "Type"), "РПГ"));
+                task.put("resonatorType", firstNonEmpty(safeStr(rs, "Type"), "Р РџР“"));
                 task.put("nomenklatura", firstNonEmpty(safeStr(rs, "Name"), safeStr(rs, "Spc")));
-                task.put("logo", firstNonEmpty(safeStr(rs, "SerialF"), "МОРИОН"));
+                task.put("logo", firstNonEmpty(safeStr(rs, "SerialF"), "РњРћР РРћРќ"));
                 task.put("year", Integer.valueOf(safeInt(rs, "Year", 2026)));
                 task.put("month", Integer.valueOf(safeInt(rs, "Month", 12)));
                 task.put("count", Integer.valueOf(cnt));
@@ -1453,10 +1462,10 @@ public class PortalApiServlet extends HttpServlet {
                 return;
             }
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            sendError(out, "Задание маркировки не найдено");
+            sendError(out, "Р—Р°РґР°РЅРёРµ РјР°СЂРєРёСЂРѕРІРєРё РЅРµ РЅР°Р№РґРµРЅРѕ");
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка обновления маркировки: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° РѕР±РЅРѕРІР»РµРЅРёСЏ РјР°СЂРєРёСЂРѕРІРєРё: " + ex.getMessage());
         } finally {
             closeQuietly(rs, sel, null);
             closeQuietly(null, pst, conn);
@@ -1476,13 +1485,13 @@ public class PortalApiServlet extends HttpServlet {
             out.print(JsonUtil.toJson(res));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка удаления маркировки: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СѓРґР°Р»РµРЅРёСЏ РјР°СЂРєРёСЂРѕРІРєРё: " + ex.getMessage());
         } finally {
             closeQuietly(null, pst, conn);
         }
     }
 
-    // ==================== Замеры и пакетная загрузка psidatatemp ====================
+    // ==================== Р—Р°РјРµСЂС‹ Рё РїР°РєРµС‚РЅР°СЏ Р·Р°РіСЂСѓР·РєР° psidatatemp ====================
 
     private void handleGetMeasures(HttpServletRequest req, PrintWriter out) {
         String q = strOrEmpty(req.getParameter("q")).trim();
@@ -1509,11 +1518,11 @@ public class PortalApiServlet extends HttpServlet {
                 params.add(like);
                 params.add(like);
             }
-            if (mskFilter != null && mskFilter.length() > 0 && !"Все".equals(mskFilter)) {
+            if (mskFilter != null && mskFilter.length() > 0 && !"Р’СЃРµ".equals(mskFilter)) {
                 sql.append(" AND MSK = ?");
                 params.add(mskFilter);
             }
-            if (spcFilter != null && spcFilter.length() > 0 && !"Все".equals(spcFilter)) {
+            if (spcFilter != null && spcFilter.length() > 0 && !"Р’СЃРµ".equals(spcFilter)) {
                 sql.append(" AND Spc = ?");
                 params.add(spcFilter);
             }
@@ -1550,7 +1559,7 @@ public class PortalApiServlet extends HttpServlet {
                 double mono = safeDouble(rs, "Mono", 0.0);
                 double spur = safeDouble(rs, "Spur", 0.0);
                 String statusStr = safeStr(rs, "Status").toLowerCase();
-                boolean passed = !(statusStr.contains("брак") || "0".equals(statusStr) || "false".equals(statusStr));
+                boolean passed = !(statusStr.contains("Р±СЂР°Рє") || "0".equals(statusStr) || "false".equals(statusStr));
 
                 Map<String, Object> m = new HashMap<String, Object>();
                 m.put("id", Integer.valueOf(id));
@@ -1559,7 +1568,7 @@ public class PortalApiServlet extends HttpServlet {
                 m.put("n", n);
                 m.put("spc", spc);
                 m.put("date", safeStr(rs, "Date"));
-                m.put("machine", firstNonEmpty(safeStr(rs, "Machine"), "Стенд ПСИ"));
+                m.put("machine", firstNonEmpty(safeStr(rs, "Machine"), "РЎС‚РµРЅРґ РџРЎР"));
                 m.put("fNominalMHz", Double.valueOf(safeDouble(rs, "Fnom", 10.0)));
                 m.put("f25", Double.valueOf(f25));
                 m.put("fl25", Double.valueOf(fl25));
@@ -1577,18 +1586,18 @@ public class PortalApiServlet extends HttpServlet {
                 m.put("passed", Boolean.valueOf(passed));
                 List<String> fails = new ArrayList<String>();
                 if (!passed) {
-                    fails.add("Не соответствует норме СПЦ (" + firstNonEmpty(safeStr(rs, "Status"), "Брак") + ")");
+                    fails.add("РќРµ СЃРѕРѕС‚РІРµС‚СЃС‚РІСѓРµС‚ РЅРѕСЂРјРµ РЎРџР¦ (" + firstNonEmpty(safeStr(rs, "Status"), "Р‘СЂР°Рє") + ")");
                 }
                 m.put("failReasons", fails);
                 list.add(m);
             }
 
-            // Закрываем rs/pst перед вторым запросом на том же соединении
+            // Р—Р°РєСЂС‹РІР°РµРј rs/pst РїРµСЂРµРґ РІС‚РѕСЂС‹Рј Р·Р°РїСЂРѕСЃРѕРј РЅР° С‚РѕРј Р¶Рµ СЃРѕРµРґРёРЅРµРЅРёРё
             closeQuietly(rs, pst, null);
             rs = null;
             pst = null;
 
-            // Пакетная загрузка точек ТЧХ из psidatatemp (1 запрос вместо N)
+            // РџР°РєРµС‚РЅР°СЏ Р·Р°РіСЂСѓР·РєР° С‚РѕС‡РµРє РўР§РҐ РёР· psidatatemp (1 Р·Р°РїСЂРѕСЃ РІРјРµСЃС‚Рѕ N)
             Map<String, List<Map<String, Object>>> tempCurves = batchLoadTempCurves(conn, measureIds);
             for (int i = 0; i < list.size(); i++) {
                 Map<String, Object> m = list.get(i);
@@ -1718,271 +1727,171 @@ public class PortalApiServlet extends HttpServlet {
         return map;
     }
 
-    // ==================== Спецификации (spc_main + fallback spc) ====================
+    // ==================== РЎРїРµС†РёС„РёРєР°С†РёРё (specification) ====================
 
+    private void handleGetSpecifications(PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            out.print(JsonUtil.toJson(SpecEditorService.listSpecs(conn, null, 500)));
+        } catch (Exception ex) {
+            out.print("[]");
+        } finally {
+            closeQuietly(null, null, conn);
+        }
+    }
+
+    private void handleGetSpecification(int id, HttpServletResponse resp, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            Map<String, Object> spec = SpecEditorService.loadSpec(conn, id);
+            if (spec == null) {
+                resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                sendError(out, "РЎРїРµС†РёС„РёРєР°С†РёСЏ ID=" + id + " РЅРµ РЅР°Р№РґРµРЅР°");
+                return;
+            }
+            out.print(JsonUtil.toJson(spec));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            sendError(out, "РћС€РёР±РєР° Р·Р°РіСЂСѓР·РєРё СЃРїРµС†РёС„РёРєР°С†РёРё: " + ex.getMessage());
+        } finally {
+            closeQuietly(null, null, conn);
+        }
+    }
+
+    private void handleSpecLookups(PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            out.print(JsonUtil.toJson(SpecEditorService.lookups(conn)));
+        } catch (Exception ex) {
+            out.print("{}");
+        } finally {
+            closeQuietly(null, null, conn);
+        }
+    }
+
+    private void handleSpecNorms(int id, PrintWriter out) {
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            out.print(JsonUtil.toJson(SpecEditorService.normsFor(conn, id)));
+        } catch (Exception ex) {
+            out.print("[]");
+        } finally {
+            closeQuietly(null, null, conn);
+        }
+    }
+
+    /**
+     * Список спецификаций для статистики/аналитики PSI: {code, params:[{key,min,max}]}.
+     * Читается из реальной таблицы specification; нормы — из spc_map_table.
+     */
     private List<Map<String, Object>> querySpecifications() {
         List<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
         Connection conn = null;
-        Statement st = null;
+        PreparedStatement pst = null;
         ResultSet rs = null;
         try {
             conn = Connect.getConnection("mySql");
-            st = conn.createStatement();
-            try {
-                rs = st.executeQuery("SELECT * FROM spc_main ORDER BY ID DESC LIMIT 100");
-            } catch (Exception ex) {
-                closeQuietly(rs, null, null);
-                rs = st.executeQuery("SELECT * FROM spc ORDER BY ID DESC LIMIT 100");
+            if (!tableExists(conn, "specification")) {
+                return list;
             }
+            pst = conn.prepareStatement("SELECT `ID`, `Name`, `NameR`, `Type` FROM `specification` "
+                    + "ORDER BY `Name` LIMIT 500");
+            rs = pst.executeQuery();
             while (rs.next()) {
+                int id = safeInt(rs, "ID", 0);
+                String name = safeStr(rs, "Name");
                 Map<String, Object> spc = new HashMap<String, Object>();
-                String nm = firstNonEmpty(safeStr(rs, "Name"), safeStr(rs, "Code"));
-                spc.put("id", Integer.valueOf(safeInt(rs, "ID", 1)));
-                spc.put("code", nm);
-                spc.put("name", nm);
-                spc.put("resonatorType", firstNonEmpty(safeStr(rs, "ResonatorType"), safeStr(rs, "Type"), "РПГ"));
-                spc.put("korpus", firstNonEmpty(safeStr(rs, "Korpus"), "HC-49"));
-                spc.put("freqNominalMHz", Double.valueOf(safeDouble(rs, "Fnom", 10.0)));
-                spc.put("loadType", firstNonEmpty(safeStr(rs, "LoadType"), "SERIES"));
-                spc.put("graphF", firstNonEmpty(safeStr(rs, "GraphF"), "FS+FL"));
-                spc.put("tchType", firstNonEmpty(safeStr(rs, "TchType"), "KH7700"));
-                spc.put("ampUnit", firstNonEmpty(safeStr(rs, "AmpUnit"), "dBc"));
-                spc.put("itTempA", Integer.valueOf(safeInt(rs, "IT_Temp_A", -60)));
-                spc.put("itTempB", Integer.valueOf(safeInt(rs, "IT_Temp_B", 85)));
-                spc.put("tmBegin", Integer.valueOf(safeInt(rs, "TmBegin", -40)));
-                spc.put("tmEnd", Integer.valueOf(safeInt(rs, "TmEnd", 85)));
-                spc.put("tbBegin", Integer.valueOf(safeInt(rs, "TbBegin", -60)));
-                spc.put("tbEnd", Integer.valueOf(safeInt(rs, "TbEnd", 85)));
-                spc.put("updatedAt", firstNonEmpty(safeStr(rs, "Date"), ""));
-                spc.put("author", firstNonEmpty(safeStr(rs, "Author"), "НПК-2"));
-                spc.put("params", buildSpecParamsFromRow(rs));
+                spc.put("id", Integer.valueOf(id));
+                spc.put("code", name);
+                spc.put("name", name);
+                spc.put("resonatorType", safeStr(rs, "NameR"));
+                spc.put("params", specParamsForLimits(conn, id));
                 list.add(spc);
             }
         } catch (Exception ignored) {
         } finally {
-            closeQuietly(rs, st, conn);
+            closeQuietly(rs, pst, conn);
         }
         return list;
     }
 
-    private List<Map<String, Object>> buildSpecParamsFromRow(ResultSet rs) {
+    /** Нормы [ {key,min,max} ] по spc_map_table, сгруппированные по Parameter. */
+    private List<Map<String, Object>> specParamsForLimits(Connection conn, int id) {
         List<Map<String, Object>> params = new ArrayList<Map<String, Object>>();
-        params.add(makeParam("DopuskF", "nu_params", "Основные параметры НУ", "Точность настройки ΔF", "ppm",
-                optDouble(rs, "Fmin", -10.0), optDouble(rs, "Fmax", 10.0), Double.valueOf(25.0), true));
-        params.add(makeParam("F0FL", "nu_params", "Доп. параметры частоты", "Разница F0 - FL", "ppm",
-                optDouble(rs, "FLmin", 15.0), optDouble(rs, "FLmax", 45.0), Double.valueOf(25.0), true));
-        params.add(makeParam("Rmx", "nu_params", "Сопротивление", "Макс. сопротивление R", "Ом",
-                optDouble(rs, "Rmin", 4.0), optDouble(rs, "Rmax", 25.0), Double.valueOf(25.0), true));
-        params.add(makeParam("Rb", "nu_params", "Сопротивление", "Сопротивление Rb", "Ом",
-                optDouble(rs, "Rbmin", 4.0), optDouble(rs, "Rbmax", 30.0), Double.valueOf(25.0), true));
-        params.add(makeParam("C0_C1", "nu_params", "Ёмкости", "Соотношение C0 / C1", "—",
-                optDouble(rs, "C0min", 180.0), optDouble(rs, "C0max", 340.0), Double.valueOf(25.0), true));
-        params.add(makeParam("C1_2C0", "nu_params", "Ёмкости", "C1 / 2C0", "—",
-                optDouble(rs, "Cqmin", 0.001), optDouble(rs, "Cqmax", 0.004), Double.valueOf(25.0), false));
-        params.add(makeParam("Tmax", "tch_params", "Температурные экстремумы", "T экстремум max", "°C",
-                Double.valueOf(65.0), Double.valueOf(95.0), null, true));
-        params.add(makeParam("Tmin", "tch_params", "Температурные экстремумы", "T экстремум min", "°C",
-                Double.valueOf(-45.0), Double.valueOf(-15.0), null, true));
-        params.add(makeParam("TurnOver", "tch_params", "Температурные экстремумы", "Температура перегиба T0", "°C",
-                Double.valueOf(22.0), Double.valueOf(30.0), null, true));
-        params.add(makeParam("S", "tch_params", "Наклон и монотонность", "Наклон ТЧХ", "ppm/°C",
-                Double.valueOf(-0.35), Double.valueOf(0.35), Double.valueOf(25.0), true));
-        params.add(makeParam("M", "tch_params", "Наклон и монотонность", "Монотонность ТЧХ", "ppm",
-                Double.valueOf(0.0), optDouble(rs, "MonoMax", 1.5), null, true));
-        params.add(makeParam("FTx", "tch_params", "Частота от температуры", "Разброс частоты F(T)", "ppm",
-                Double.valueOf(-optDouble(rs, "FptpMax", 20.0).doubleValue()), optDouble(rs, "FptpMax", 20.0), null, true));
-        params.add(makeParam("RR", "tch_params", "Сопротивление ТЧХ", "Изменение R по температуре", "Ом",
-                Double.valueOf(0.0), Double.valueOf(18.0), null, true));
-        params.add(makeParam("Old1", "extra", "Старение", "Старение 1 (30 сут)", "ppm",
-                Double.valueOf(-1.5), Double.valueOf(1.5), Double.valueOf(70.0), true));
-        params.add(makeParam("Old2n", "extra", "Старение", "Старение 2 (F3 - F2)", "ppm",
-                Double.valueOf(-1.0), Double.valueOf(1.0), Double.valueOf(85.0), true));
-        params.add(makeParam("Jump", "extra", "Скачки", "Скачок частоты / активности", "ppm",
-                Double.valueOf(-0.8), Double.valueOf(0.8), null, true));
-        params.add(makeParam("Imax", "rt", "Режим работы РТ", "Imax генератора", "мА",
-                Double.valueOf(1.5), Double.valueOf(12.0), Double.valueOf(25.0), false));
-        params.add(makeParam("Uust_1", "rt", "Режим работы РТ", "U уст. 1", "В",
-                Double.valueOf(1.2), Double.valueOf(3.3), Double.valueOf(25.0), false));
-        params.add(makeParam("DF_Time_1", "rt", "Выход на режим", "Время выхода на режим 1", "с",
-                Double.valueOf(0.0), Double.valueOf(180.0), Double.valueOf(-40.0), false));
-        params.add(makeParam("SpurMain", "spur", "Spur", "Подавление нежелательных резонансов", "дБ",
-                optDouble(rs, "SpurMin", -40.0), Double.valueOf(-6.0), Double.valueOf(25.0), true));
-        params.add(makeParam("Shum", "phase", "Фазовые шумы", "Фазовые шумы 10 Гц", "дБн/Гц",
-                Double.valueOf(-150.0), Double.valueOf(-110.0), Double.valueOf(10.0), true));
-        params.add(makeParam("Shum1", "phase", "Фазовые шумы", "Фазовые шумы 100 Гц", "дБн/Гц",
-                Double.valueOf(-165.0), Double.valueOf(-135.0), Double.valueOf(100.0), true));
-        params.add(makeParam("Shum2", "phase", "Фазовые шумы", "Фазовые шумы 1 кГц", "дБн/Гц",
-                Double.valueOf(-175.0), Double.valueOf(-150.0), Double.valueOf(1000.0), true));
-        params.add(makeParam("SphereR", "sphere", "Геометрия пластины", "Радиус сферы (линза)", "мм",
-                Double.valueOf(180.0), Double.valueOf(320.0), null, true));
-        params.add(makeParam("QualityQ", "quality", "Добротность", "Добротность Q (мин.)", "тыс.",
-                optDouble(rs, "Qmin", 85.0), optDouble(rs, "Qmax", 450.0), Double.valueOf(25.0), true));
-        params.add(makeParam("TempCorr", "corrections", "Корректировка", "Поправка камеры ΔT", "°C",
-                Double.valueOf(-0.5), Double.valueOf(0.5), null, true));
-        params.add(makeParam("TolF", "tolerances", "Допуска", "Цеховой технологический допуск", "ppm",
-                Double.valueOf(-8.0), Double.valueOf(8.0), Double.valueOf(25.0), true));
-        params.add(makeParam("PrintLogo", "print", "Печать", "Выводить логотип АО «Морион» в паспорте", "",
-                null, null, null, true));
-        params.add(makeParam("OutPoly", "options", "Опции вывода", "Включать полином МНК в протокол", "",
-                null, null, null, true));
+        try {
+            List<Map<String, Object>> norms = SpecEditorService.normsFor(conn, id);
+            Map<String, Map<String, Object>> byKey = new LinkedHashMap<String, Map<String, Object>>();
+            for (int i = 0; i < norms.size(); i++) {
+                Map<String, Object> n = norms.get(i);
+                String param = strOrEmpty(n.get("parameter"));
+                Map<String, Object> p = byKey.get(param);
+                if (p == null) {
+                    p = new HashMap<String, Object>();
+                    p.put("key", param);
+                    p.put("min", null);
+                    p.put("max", null);
+                    byKey.put(param, p);
+                }
+                if (n.get("min") != null) {
+                    p.put("min", n.get("min"));
+                }
+                if (n.get("max") != null) {
+                    p.put("max", n.get("max"));
+                }
+            }
+            params.addAll(byKey.values());
+        } catch (Exception ignored) {
+        }
         return params;
     }
 
-    private Map<String, Object> makeParam(String key, String section, String group, String label, String unit,
-            Double minVal, Double maxVal, Double tempVal, boolean enabled) {
-        Map<String, Object> p = new HashMap<String, Object>();
-        p.put("key", key);
-        p.put("section", section);
-        p.put("group", group);
-        p.put("label", label);
-        p.put("unit", unit);
-        p.put("enabled", Boolean.valueOf(enabled));
-        p.put("min", minVal);
-        p.put("max", maxVal);
-        p.put("temp", tempVal);
-        return p;
-    }
-
-    private void handleGetSpecifications(PrintWriter out) {
-        out.print(JsonUtil.toJson(querySpecifications()));
+    @SuppressWarnings("unchecked")
+    private void handleCreateSpecification(HttpServletRequest req, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) throws IOException {
+        Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
+        String authorName = firstNonEmpty(strOrEmpty(sessionUser.get("fName")),
+                strOrEmpty(sessionUser.get("login")), "РўРµС…РЅРѕР»РѕРі");
+        Connection conn = null;
+        try {
+            conn = Connect.getConnection("mySql");
+            Map<String, Object> created = SpecEditorService.createSpec(conn, body, authorName);
+            resp.setStatus(HttpServletResponse.SC_CREATED);
+            out.print(JsonUtil.toJson(created));
+        } catch (Exception ex) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            sendError(out, "РћС€РёР±РєР° СЃРѕР·РґР°РЅРёСЏ СЃРїРµС†РёС„РёРєР°С†РёРё: " + ex.getMessage());
+        } finally {
+            closeQuietly(null, null, conn);
+        }
     }
 
     @SuppressWarnings("unchecked")
     private void handleSaveSpecification(int id, HttpServletRequest req, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) throws IOException {
         Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
-        String code = firstNonEmpty(strOrEmpty(body.get("code")), strOrEmpty(body.get("name")));
-        if (code.length() == 0) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            sendError(out, "Код спецификации обязателен");
-            return;
-        }
-
+        String authorName = firstNonEmpty(strOrEmpty(sessionUser.get("fName")),
+                strOrEmpty(sessionUser.get("login")), "РўРµС…РЅРѕР»РѕРі");
         Connection conn = null;
-        PreparedStatement pst = null;
-        ResultSet keys = null;
         try {
             conn = Connect.getConnection("mySql");
-            String table = tableExists(conn, "spc_main") ? "spc_main" : "spc";
-            Set<String> cols = getTableColumns(conn, table);
-            String nowDate = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
-            String authorName = firstNonEmpty(strOrEmpty(sessionUser.get("fName")), "Технолог");
-
-            Map<String, Object> writeMap = new LinkedHashMap<String, Object>();
-            if (cols.contains("name")) writeMap.put("Name", code);
-            if (cols.contains("code")) writeMap.put("Code", code);
-            if (cols.contains("resonatortype") && body.get("resonatorType") != null) writeMap.put("ResonatorType", strOrEmpty(body.get("resonatorType")));
-            if (cols.contains("type") && body.get("resonatorType") != null) writeMap.put("Type", strOrEmpty(body.get("resonatorType")));
-            if (cols.contains("korpus") && body.get("korpus") != null) writeMap.put("Korpus", strOrEmpty(body.get("korpus")));
-            if (cols.contains("fnom") && body.get("freqNominalMHz") != null) writeMap.put("Fnom", Double.valueOf(objDouble(body.get("freqNominalMHz"), 10.0)));
-            if (cols.contains("loadtype") && body.get("loadType") != null) writeMap.put("LoadType", strOrEmpty(body.get("loadType")));
-            if (cols.contains("graphf") && body.get("graphF") != null) writeMap.put("GraphF", strOrEmpty(body.get("graphF")));
-            if (cols.contains("tchtype") && body.get("tchType") != null) writeMap.put("TchType", strOrEmpty(body.get("tchType")));
-            if (cols.contains("ampunit") && body.get("ampUnit") != null) writeMap.put("AmpUnit", strOrEmpty(body.get("ampUnit")));
-            if (cols.contains("it_temp_a") && body.get("itTempA") != null) writeMap.put("IT_Temp_A", Integer.valueOf((int) objDouble(body.get("itTempA"), -60)));
-            if (cols.contains("it_temp_b") && body.get("itTempB") != null) writeMap.put("IT_Temp_B", Integer.valueOf((int) objDouble(body.get("itTempB"), 85)));
-            if (cols.contains("tmbegin") && body.get("tmBegin") != null) writeMap.put("TmBegin", Integer.valueOf((int) objDouble(body.get("tmBegin"), -40)));
-            if (cols.contains("tmend") && body.get("tmEnd") != null) writeMap.put("TmEnd", Integer.valueOf((int) objDouble(body.get("tmEnd"), 85)));
-            if (cols.contains("tbbegin") && body.get("tbBegin") != null) writeMap.put("TbBegin", Integer.valueOf((int) objDouble(body.get("tbBegin"), -60)));
-            if (cols.contains("tbend") && body.get("tbEnd") != null) writeMap.put("TbEnd", Integer.valueOf((int) objDouble(body.get("tbEnd"), 85)));
-            if (cols.contains("date")) writeMap.put("Date", nowDate);
-            if (cols.contains("author")) writeMap.put("Author", authorName);
-
-            if (body.get("params") instanceof List) {
-                List<Object> paramsList = (List<Object>) body.get("params");
-                for (int i = 0; i < paramsList.size(); i++) {
-                    if (!(paramsList.get(i) instanceof Map)) continue;
-                    Map<String, Object> p = (Map<String, Object>) paramsList.get(i);
-                    String k = strOrEmpty(p.get("key"));
-                    applyParamBound(cols, writeMap, k, "DopuskF", "Fmin", "Fmax", p);
-                    applyParamBound(cols, writeMap, k, "f25", "Fmin", "Fmax", p);
-                    applyParamBound(cols, writeMap, k, "F0FL", "FLmin", "FLmax", p);
-                    applyParamBound(cols, writeMap, k, "fl25", "FLmin", "FLmax", p);
-                    applyParamBound(cols, writeMap, k, "Rmx", "Rmin", "Rmax", p);
-                    applyParamBound(cols, writeMap, k, "r25", "Rmin", "Rmax", p);
-                    applyParamBound(cols, writeMap, k, "Rb", "Rbmin", "Rbmax", p);
-                    applyParamBound(cols, writeMap, k, "C0_C1", "C0min", "C0max", p);
-                    applyParamBound(cols, writeMap, k, "C1_2C0", "Cqmin", "Cqmax", p);
-                    applyParamBound(cols, writeMap, k, "QualityQ", "Qmin", "Qmax", p);
-                    if (("FTx".equals(k) || "fptp".equals(k)) && cols.contains("fptpmax") && p.get("max") != null) {
-                        writeMap.put("FptpMax", Double.valueOf(objDouble(p.get("max"), 20.0)));
-                    }
-                    if (("M".equals(k) || "mono".equals(k)) && cols.contains("monomax") && p.get("max") != null) {
-                        writeMap.put("MonoMax", Double.valueOf(objDouble(p.get("max"), 1.5)));
-                    }
-                    if (("SpurMain".equals(k) || "spur".equals(k)) && cols.contains("spurmin") && p.get("min") != null) {
-                        writeMap.put("SpurMin", Double.valueOf(objDouble(p.get("min"), -40.0)));
-                    }
-                }
+            Map<String, Object> saved = SpecEditorService.saveSpec(conn, id, body, authorName);
+            if (saved != null && saved.get("error") != null) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                sendError(out, strOrEmpty(saved.get("error")));
+                return;
             }
-
-            int savedId = id;
-            if (id > 0 && !writeMap.isEmpty()) {
-                StringBuilder sql = new StringBuilder("UPDATE `" + table + "` SET ");
-                List<Object> values = new ArrayList<Object>();
-                int idx = 0;
-                for (Map.Entry<String, Object> entry : writeMap.entrySet()) {
-                    if (idx++ > 0) sql.append(", ");
-                    sql.append("`").append(entry.getKey()).append("` = ?");
-                    values.add(entry.getValue());
-                }
-                sql.append(" WHERE ID = ?");
-                values.add(Integer.valueOf(id));
-                pst = conn.prepareStatement(sql.toString());
-                bindParams(pst, values);
-                pst.executeUpdate();
-            } else if (id <= 0 && !writeMap.isEmpty()) {
-                StringBuilder colsSql = new StringBuilder();
-                StringBuilder phSql = new StringBuilder();
-                List<Object> values = new ArrayList<Object>();
-                int idx = 0;
-                for (Map.Entry<String, Object> entry : writeMap.entrySet()) {
-                    if (idx > 0) {
-                        colsSql.append(", ");
-                        phSql.append(", ");
-                    }
-                    colsSql.append("`").append(entry.getKey()).append("`");
-                    phSql.append("?");
-                    values.add(entry.getValue());
-                    idx++;
-                }
-                String insertSql = "INSERT INTO `" + table + "` (" + colsSql.toString() + ") VALUES (" + phSql.toString() + ")";
-                pst = conn.prepareStatement(insertSql, Statement.RETURN_GENERATED_KEYS);
-                bindParams(pst, values);
-                pst.executeUpdate();
-                keys = pst.getGeneratedKeys();
-                if (keys != null && keys.next()) {
-                    savedId = keys.getInt(1);
-                } else {
-                    savedId = (int) (System.currentTimeMillis() % 100000);
-                }
-                resp.setStatus(HttpServletResponse.SC_CREATED);
-            }
-
-            body.put("id", Integer.valueOf(savedId > 0 ? savedId : 1));
-            body.put("code", code);
-            body.put("updatedAt", nowDate);
-            body.put("author", authorName);
-            out.print(JsonUtil.toJson(body));
+            out.print(JsonUtil.toJson(saved));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка сохранения спецификации: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СЃРѕС…СЂР°РЅРµРЅРёСЏ СЃРїРµС†РёС„РёРєР°С†РёРё: " + ex.getMessage());
         } finally {
-            closeQuietly(keys, pst, conn);
+            closeQuietly(null, null, conn);
         }
     }
 
-    private void applyParamBound(Set<String> cols, Map<String, Object> updateMap, String actualKey,
-            String targetKey, String minCol, String maxCol, Map<String, Object> p) {
-        if (!targetKey.equals(actualKey)) return;
-        if (cols.contains(minCol.toLowerCase()) && p.get("min") != null) {
-            updateMap.put(minCol, Double.valueOf(objDouble(p.get("min"), 0.0)));
-        }
-        if (cols.contains(maxCol.toLowerCase()) && p.get("max") != null) {
-            updateMap.put(maxCol, Double.valueOf(objDouble(p.get("max"), 0.0)));
-        }
-    }
-
-    // ==================== Файловый архив (archive_files, только чтение и скачивание) ====================
+    // ==================== Р¤Р°Р№Р»РѕРІС‹Р№ Р°СЂС…РёРІ (archive_files, С‚РѕР»СЊРєРѕ С‡С‚РµРЅРёРµ Рё СЃРєР°С‡РёРІР°РЅРёРµ) ====================
 
     private void handleGetFilesArchive(HttpServletRequest req, PrintWriter out) {
         String q = strOrEmpty(req.getParameter("q")).trim().toLowerCase();
@@ -2008,7 +1917,7 @@ public class PortalApiServlet extends HttpServlet {
         try {
             conn = Connect.getConnection("mySql");
             if (conn != null && tableExists(conn, "archive_files")) {
-                // Опции фильтров
+                // РћРїС†РёРё С„РёР»СЊС‚СЂРѕРІ
                 optSt = conn.createStatement();
                 optRs = optSt.executeQuery("SELECT DISTINCT Year, Month, Date, Machine FROM archive_files LIMIT 1000");
                 while (optRs.next()) {
@@ -2019,13 +1928,13 @@ public class PortalApiServlet extends HttpServlet {
                     if (y.length() > 0) years.add(y);
                     if (m.length() > 0) months.add(m);
                     if (d.length() > 0) days.add(d);
-                    if (mid > 0) machinesMap.put(Integer.valueOf(mid), "Установка #" + mid);
+                    if (mid > 0) machinesMap.put(Integer.valueOf(mid), "РЈСЃС‚Р°РЅРѕРІРєР° #" + mid);
                 }
                 closeQuietly(optRs, optSt, null);
                 optRs = null;
                 optSt = null;
 
-                // Выборка с фильтрами
+                // Р’С‹Р±РѕСЂРєР° СЃ С„РёР»СЊС‚СЂР°РјРё
                 StringBuilder sql = new StringBuilder("SELECT * FROM archive_files WHERE 1=1");
                 List<Object> params = new ArrayList<Object>();
                 if (year.length() > 0) {
@@ -2081,7 +1990,7 @@ public class PortalApiServlet extends HttpServlet {
                     item.put("month", safeStr(rs, "Month"));
                     item.put("day", safeStr(rs, "Date"));
                     item.put("machineId", Integer.valueOf(mid));
-                    item.put("machine", "Установка #" + mid);
+                    item.put("machine", "РЈСЃС‚Р°РЅРѕРІРєР° #" + mid);
                     item.put("sizeBytes", Long.valueOf(sz));
                     item.put("sizeFormatted", formatFileSize(sz));
                     item.put("downloadUrl", "/api/files-archive/" + id + "/download");
@@ -2171,7 +2080,7 @@ public class PortalApiServlet extends HttpServlet {
         streamBytes(resp, fileName + ".txt", text.getBytes("UTF-8"));
     }
 
-    // ==================== Документация, ПО и Протоколы ====================
+    // ==================== Р”РѕРєСѓРјРµРЅС‚Р°С†РёСЏ, РџРћ Рё РџСЂРѕС‚РѕРєРѕР»С‹ ====================
 
     private void handleDocuments(HttpServletRequest req, PrintWriter out) {
         String cat = strOrEmpty(req.getParameter("category")).trim();
@@ -2183,23 +2092,23 @@ public class PortalApiServlet extends HttpServlet {
         try {
             conn = Connect.getConnection("mySql");
             if (conn != null) {
-                // 1. Технические условия из doc_tu (основная таблица портала Main)
+                // 1. РўРµС…РЅРёС‡РµСЃРєРёРµ СѓСЃР»РѕРІРёСЏ РёР· doc_tu (РѕСЃРЅРѕРІРЅР°СЏ С‚Р°Р±Р»РёС†Р° РїРѕСЂС‚Р°Р»Р° Main)
                 if (tableExists(conn, "doc_tu")) {
                     st = conn.createStatement();
                     rs = st.executeQuery("SELECT * FROM doc_tu ORDER BY NN, ID LIMIT 200");
                     while (rs.next()) {
-                        if (cat.length() > 0 && !"Все".equals(cat) && !"ТУ".equalsIgnoreCase(cat)) continue;
+                        if (cat.length() > 0 && !"Р’СЃРµ".equals(cat) && !"РўРЈ".equalsIgnoreCase(cat)) continue;
                         int id = safeInt(rs, "ID", list.size() + 1);
-                        String code = firstNonEmpty(safeStr(rs, "NN"), safeStr(rs, "TU"), safeStr(rs, "Code"), "ТУ-" + id);
+                        String code = firstNonEmpty(safeStr(rs, "NN"), safeStr(rs, "TU"), safeStr(rs, "Code"), "РўРЈ-" + id);
                         String title = firstNonEmpty(safeStr(rs, "Name"), safeStr(rs, "Title"), safeStr(rs, "Note"), code);
                         String fileName = firstNonEmpty(safeStr(rs, "FileName"), safeStr(rs, "File"), code + ".pdf");
                         Map<String, Object> d = new HashMap<String, Object>();
                         d.put("id", Integer.valueOf(id));
                         d.put("code", code);
                         d.put("title", title);
-                        d.put("category", "ТУ");
-                        d.put("department", firstNonEmpty(safeStr(rs, "Otdel"), safeStr(rs, "Department"), "НПК-2"));
-                        d.put("version", firstNonEmpty(safeStr(rs, "Version"), safeStr(rs, "Red"), "Действ."));
+                        d.put("category", "РўРЈ");
+                        d.put("department", firstNonEmpty(safeStr(rs, "Otdel"), safeStr(rs, "Department"), "РќРџРљ-2"));
+                        d.put("version", firstNonEmpty(safeStr(rs, "Version"), safeStr(rs, "Red"), "Р”РµР№СЃС‚РІ."));
                         d.put("updatedAt", firstNonEmpty(safeStr(rs, "Date"), "2026"));
                         d.put("size", firstNonEmpty(safeStr(rs, "Size"), "PDF"));
                         d.put("fileName", fileName);
@@ -2212,20 +2121,20 @@ public class PortalApiServlet extends HttpServlet {
                     st = null;
                 }
 
-                // 2. Пользовательская таблица documents (если создана на сервере)
+                // 2. РџРѕР»СЊР·РѕРІР°С‚РµР»СЊСЃРєР°СЏ С‚Р°Р±Р»РёС†Р° documents (РµСЃР»Рё СЃРѕР·РґР°РЅР° РЅР° СЃРµСЂРІРµСЂРµ)
                 if (tableExists(conn, "documents")) {
                     st = conn.createStatement();
                     rs = st.executeQuery("SELECT * FROM documents ORDER BY ID DESC LIMIT 100");
                     while (rs.next()) {
-                        String c = firstNonEmpty(safeStr(rs, "Category"), "Методика");
-                        if (cat.length() > 0 && !"Все".equals(cat) && !cat.equalsIgnoreCase(c)) continue;
+                        String c = firstNonEmpty(safeStr(rs, "Category"), "РњРµС‚РѕРґРёРєР°");
+                        if (cat.length() > 0 && !"Р’СЃРµ".equals(cat) && !cat.equalsIgnoreCase(c)) continue;
                         int id = 10000 + safeInt(rs, "ID", list.size() + 1);
                         Map<String, Object> d = new HashMap<String, Object>();
                         d.put("id", Integer.valueOf(id));
                         d.put("code", safeStr(rs, "Code"));
                         d.put("title", safeStr(rs, "Title"));
                         d.put("category", c);
-                        d.put("department", firstNonEmpty(safeStr(rs, "Department"), "НПК-2"));
+                        d.put("department", firstNonEmpty(safeStr(rs, "Department"), "РќРџРљ-2"));
                         d.put("version", firstNonEmpty(safeStr(rs, "Version"), "1.0"));
                         d.put("updatedAt", safeStr(rs, "Date"));
                         d.put("size", firstNonEmpty(safeStr(rs, "Size"), "PDF"));
@@ -2244,7 +2153,7 @@ public class PortalApiServlet extends HttpServlet {
             closeQuietly(rs, st, conn);
         }
 
-        // 3. ТУ и КД из Номенклатуры MSSQL (если doc_tu и documents пусты)
+        // 3. РўРЈ Рё РљР” РёР· РќРѕРјРµРЅРєР»Р°С‚СѓСЂС‹ MSSQL (РµСЃР»Рё doc_tu Рё documents РїСѓСЃС‚С‹)
         if (list.isEmpty()) {
             Connection ms = null;
             Statement mst = null;
@@ -2253,22 +2162,22 @@ public class PortalApiServlet extends HttpServlet {
                 ms = Connect.getConnection("MSSql");
                 if (ms != null) {
                     mst = ms.createStatement();
-                    mrs = mst.executeQuery("SELECT TOP 80 Код, наименование, ТУ, КД FROM Номенклатура ORDER BY наименование");
+                    mrs = mst.executeQuery("SELECT TOP 80 РљРѕРґ, РЅР°РёРјРµРЅРѕРІР°РЅРёРµ, РўРЈ, РљР” FROM РќРѕРјРµРЅРєР»Р°С‚СѓСЂР° ORDER BY РЅР°РёРјРµРЅРѕРІР°РЅРёРµ");
                     while (mrs.next()) {
-                        String tu = safeStr(mrs, "ТУ");
+                        String tu = safeStr(mrs, "РўРЈ");
                         if (tu.length() == 0) continue;
-                        if (cat.length() > 0 && !"Все".equals(cat) && !"ТУ".equalsIgnoreCase(cat)) continue;
-                        int id = 20000 + safeInt(mrs, "Код", list.size() + 1);
+                        if (cat.length() > 0 && !"Р’СЃРµ".equals(cat) && !"РўРЈ".equalsIgnoreCase(cat)) continue;
+                        int id = 20000 + safeInt(mrs, "РљРѕРґ", list.size() + 1);
                         Map<String, Object> d = new HashMap<String, Object>();
                         d.put("id", Integer.valueOf(id));
                         d.put("code", tu);
-                        d.put("title", safeStr(mrs, "наименование") + " (" + firstNonEmpty(safeStr(mrs, "КД"), "КД") + ")");
-                        d.put("category", "ТУ");
-                        d.put("department", "НПК-2");
-                        d.put("version", "Действ.");
+                        d.put("title", safeStr(mrs, "РЅР°РёРјРµРЅРѕРІР°РЅРёРµ") + " (" + firstNonEmpty(safeStr(mrs, "РљР”"), "РљР”") + ")");
+                        d.put("category", "РўРЈ");
+                        d.put("department", "РќРџРљ-2");
+                        d.put("version", "Р”РµР№СЃС‚РІ.");
                         d.put("updatedAt", "2026");
-                        d.put("size", "ТУ/КД");
-                        d.put("sourceTable", "Номенклатура (MSSQL)");
+                        d.put("size", "РўРЈ/РљР”");
+                        d.put("sourceTable", "РќРѕРјРµРЅРєР»Р°С‚СѓСЂР° (MSSQL)");
                         d.put("downloadUrl", "/api/documents/" + id + "/download");
                         if (matchesDocQuery(d, q)) list.add(d);
                     }
@@ -2293,7 +2202,7 @@ public class PortalApiServlet extends HttpServlet {
         PreparedStatement pst = null;
         ResultSet rs = null;
         String code = "DOC-" + id;
-        String title = "Документ НПК-2";
+        String title = "Р”РѕРєСѓРјРµРЅС‚ РќРџРљ-2";
         String fileName = "document_" + id + ".pdf";
         try {
             conn = Connect.getConnection("mySql");
@@ -2327,7 +2236,7 @@ public class PortalApiServlet extends HttpServlet {
             streamFile(resp, candidate, new File(fileName).getName());
             return;
         }
-        String text = "АО «Морион» · НПК-2\r\nОбозначение: " + code + "\r\nНаименование: " + title + "\r\nФайл: " + fileName + "\r\n";
+        String text = "РђРћ В«РњРѕСЂРёРѕРЅВ» В· РќРџРљ-2\r\nРћР±РѕР·РЅР°С‡РµРЅРёРµ: " + code + "\r\nРќР°РёРјРµРЅРѕРІР°РЅРёРµ: " + title + "\r\nР¤Р°Р№Р»: " + fileName + "\r\n";
         streamBytes(resp, code + ".txt", text.getBytes("UTF-8"));
     }
 
@@ -2367,7 +2276,7 @@ public class PortalApiServlet extends HttpServlet {
                 int id = safeInt(rs, "ID", 1);
                 String rKey = safeStr(rs, "Razdel");
                 String srKey = safeStr(rs, "SubRazdel");
-                String secName = razdelNames.containsKey(rKey) ? razdelNames.get(rKey) : firstNonEmpty(rKey, "ПО НПК-2");
+                String secName = razdelNames.containsKey(rKey) ? razdelNames.get(rKey) : firstNonEmpty(rKey, "РџРћ РќРџРљ-2");
                 String subSecName = subRazdelNames.containsKey(srKey) ? subRazdelNames.get(srKey) : srKey;
                 String fName = safeStr(rs, "FileName");
 
@@ -2417,15 +2326,15 @@ public class PortalApiServlet extends HttpServlet {
                 rs = st.executeQuery("SELECT * FROM programs_changes ORDER BY ID DESC LIMIT 120");
                 while (rs.next()) {
                     int pid = safeInt(rs, "ProgramID", 1);
-                    String pname = poNames.containsKey(Integer.valueOf(pid)) ? poNames.get(Integer.valueOf(pid)) : ("Модуль #" + pid);
+                    String pname = poNames.containsKey(Integer.valueOf(pid)) ? poNames.get(Integer.valueOf(pid)) : ("РњРѕРґСѓР»СЊ #" + pid);
                     Map<String, Object> ch = new HashMap<String, Object>();
                     ch.put("id", Integer.valueOf(safeInt(rs, "ID", list.size() + 1)));
                     ch.put("programId", Integer.valueOf(pid));
                     ch.put("programName", pname);
                     ch.put("description", firstNonEmpty(safeStr(rs, "Text"), safeStr(rs, "Note")));
                     ch.put("date", safeStr(rs, "Date"));
-                    ch.put("author", firstNonEmpty(safeStr(rs, "Author"), "НПК-2"));
-                    ch.put("version", firstNonEmpty(safeStr(rs, "Version"), "—"));
+                    ch.put("author", firstNonEmpty(safeStr(rs, "Author"), "РќРџРљ-2"));
+                    ch.put("version", firstNonEmpty(safeStr(rs, "Version"), "вЂ”"));
                     list.add(ch);
                 }
             }
@@ -2460,7 +2369,7 @@ public class PortalApiServlet extends HttpServlet {
                 pkg.put("name", firstNonEmpty(safeStr(rs, "Name"), fName));
                 pkg.put("version", firstNonEmpty(safeStr(rs, "Version"), "1.0"));
                 pkg.put("releaseDate", safeStr(rs, "Date"));
-                pkg.put("sectionName", firstNonEmpty(safeStr(rs, "Razdel"), "ПО НПК-2"));
+                pkg.put("sectionName", firstNonEmpty(safeStr(rs, "Razdel"), "РџРћ РќРџРљ-2"));
                 pkg.put("description", firstNonEmpty(safeStr(rs, "Note"), fName));
                 pkg.put("machine", firstNonEmpty(safeStr(rs, "Machine"), "Windows / Tomcat"));
                 pkg.put("fileSize", formatFileSize((long) safeDouble(rs, "FileSize", 0.0)));
@@ -2471,10 +2380,10 @@ public class PortalApiServlet extends HttpServlet {
                 return;
             }
             resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            sendError(out, "Пакет ПО не найден");
+            sendError(out, "РџР°РєРµС‚ РџРћ РЅРµ РЅР°Р№РґРµРЅ");
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка регистрации скачивания: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СЂРµРіРёСЃС‚СЂР°С†РёРё СЃРєР°С‡РёРІР°РЅРёСЏ: " + ex.getMessage());
         } finally {
             closeQuietly(rs, sel, null);
             closeQuietly(null, pst, conn);
@@ -2514,7 +2423,7 @@ public class PortalApiServlet extends HttpServlet {
             streamFile(resp, direct, safeName);
             return;
         }
-        // Поиск в подпапке <Раздел>/<Подраздел>/<Имя>/<Версия>/<Файл>
+        // РџРѕРёСЃРє РІ РїРѕРґРїР°РїРєРµ <Р Р°Р·РґРµР»>/<РџРѕРґСЂР°Р·РґРµР»>/<РРјСЏ>/<Р’РµСЂСЃРёСЏ>/<Р¤Р°Р№Р»>
         File found = findFileRecursive(softRoot, safeName, 5);
         if (found != null && found.getCanonicalFile().getPath().startsWith(softRoot.getPath() + File.separator)) {
             streamFile(resp, found, safeName);
@@ -2574,10 +2483,10 @@ public class PortalApiServlet extends HttpServlet {
     }
 
     private String formatFileSize(long bytes) {
-        if (bytes <= 0) return "—";
-        if (bytes < 1024) return bytes + " Б";
-        if (bytes < 1024 * 1024) return round1(bytes / 1024.0) + " КБ";
-        return round1(bytes / (1024.0 * 1024.0)) + " МБ";
+        if (bytes <= 0) return "вЂ”";
+        if (bytes < 1024) return bytes + " Р‘";
+        if (bytes < 1024 * 1024) return round1(bytes / 1024.0) + " РљР‘";
+        return round1(bytes / (1024.0 * 1024.0)) + " РњР‘";
     }
 
     private void handleGetProtocols(PrintWriter out) {
@@ -2600,7 +2509,7 @@ public class PortalApiServlet extends HttpServlet {
                 }
             }
             if (list.isEmpty()) {
-                // Группируем реальные записи psi_journal в протоколы ПСИ
+                // Р“СЂСѓРїРїРёСЂСѓРµРј СЂРµР°Р»СЊРЅС‹Рµ Р·Р°РїРёСЃРё psi_journal РІ РїСЂРѕС‚РѕРєРѕР»С‹ РџРЎР
                 closeQuietly(rs, null, null);
                 rs = st.executeQuery("SELECT * FROM psi_journal ORDER BY ID DESC LIMIT 20");
                 while (rs.next()) {
@@ -2611,17 +2520,17 @@ public class PortalApiServlet extends HttpServlet {
                     int good = safeInt(rs, "Good", 0);
                     Map<String, Object> p = new HashMap<String, Object>();
                     p.put("id", Integer.valueOf(id));
-                    p.put("protocolNumber", "П-" + (1000 + id));
+                    p.put("protocolNumber", "Рџ-" + (1000 + id));
                     p.put("orderNumber", msk);
                     p.put("mskList", Collections.singletonList(msk));
                     p.put("spc", spc);
                     p.put("nomenklatura", spc);
-                    p.put("psiType", "ПСИ");
+                    p.put("psiType", "РџРЎР");
                     p.put("totalCount", Integer.valueOf(allN));
                     p.put("passCount", Integer.valueOf(good));
-                    p.put("author", firstNonEmpty(safeStr(rs, "Operator"), "НПК-2"));
+                    p.put("author", firstNonEmpty(safeStr(rs, "Operator"), "РќРџРљ-2"));
                     p.put("createdAt", safeStr(rs, "Dater"));
-                    p.put("status", safeInt(rs, "Bad", 0) == 0 ? "Утверждён" : "Черновик");
+                    p.put("status", safeInt(rs, "Bad", 0) == 0 ? "РЈС‚РІРµСЂР¶РґС‘РЅ" : "Р§РµСЂРЅРѕРІРёРє");
                     p.put("resonatorIds", new ArrayList<Integer>());
                     list.add(p);
                 }
@@ -2650,17 +2559,17 @@ public class PortalApiServlet extends HttpServlet {
         List<String> mskList = msk.length() > 0 ? Arrays.asList(msk.split("\\s*,\\s*")) : new ArrayList<String>();
         Map<String, Object> p = new HashMap<String, Object>();
         p.put("id", Integer.valueOf(id));
-        p.put("protocolNumber", firstNonEmpty(safeStr(rs, "ProtocolNumber"), safeStr(rs, "Protokol_ID"), "П-" + id));
+        p.put("protocolNumber", firstNonEmpty(safeStr(rs, "ProtocolNumber"), safeStr(rs, "Protokol_ID"), "Рџ-" + id));
         p.put("orderNumber", firstNonEmpty(safeStr(rs, "OrderNumber"), msk));
         p.put("mskList", mskList);
-        p.put("spc", firstNonEmpty(safeStr(rs, "Spc"), "—"));
-        p.put("nomenklatura", firstNonEmpty(safeStr(rs, "Nomenklatura"), safeStr(rs, "Spc"), "Резонаторы НПК-2"));
-        p.put("psiType", firstNonEmpty(safeStr(rs, "PsiType"), "ПСИ"));
+        p.put("spc", firstNonEmpty(safeStr(rs, "Spc"), "вЂ”"));
+        p.put("nomenklatura", firstNonEmpty(safeStr(rs, "Nomenklatura"), safeStr(rs, "Spc"), "Р РµР·РѕРЅР°С‚РѕСЂС‹ РќРџРљ-2"));
+        p.put("psiType", firstNonEmpty(safeStr(rs, "PsiType"), "РџРЎР"));
         p.put("totalCount", Integer.valueOf(safeInt(rs, "TotalCount", 0)));
         p.put("passCount", Integer.valueOf(safeInt(rs, "PassCount", 0)));
-        p.put("author", firstNonEmpty(safeStr(rs, "Author"), "НПК-2"));
+        p.put("author", firstNonEmpty(safeStr(rs, "Author"), "РќРџРљ-2"));
         p.put("createdAt", firstNonEmpty(safeStr(rs, "CreatedAt"), safeStr(rs, "Date")));
-        p.put("status", firstNonEmpty(safeStr(rs, "Status"), "Черновик"));
+        p.put("status", firstNonEmpty(safeStr(rs, "Status"), "Р§РµСЂРЅРѕРІРёРє"));
         p.put("resonatorIds", new ArrayList<Integer>());
         return p;
     }
@@ -2679,8 +2588,8 @@ public class PortalApiServlet extends HttpServlet {
     @SuppressWarnings("unchecked")
     private void handleCreateProtocol(HttpServletRequest req, HttpServletResponse resp, PrintWriter out, Map<String, Object> sessionUser) throws IOException {
         Map<String, Object> body = JsonUtil.parseJsonObject(readBody(req));
-        String orderNumber = firstNonEmpty(strOrEmpty(body.get("orderNumber")), "ЗК/НПК-2");
-        String psiType = firstNonEmpty(strOrEmpty(body.get("psiType")), "ПСИ-Полный");
+        String orderNumber = firstNonEmpty(strOrEmpty(body.get("orderNumber")), "Р—Рљ/РќРџРљ-2");
+        String psiType = firstNonEmpty(strOrEmpty(body.get("psiType")), "РџРЎР-РџРѕР»РЅС‹Р№");
         String author = firstNonEmpty(strOrEmpty(body.get("author")), strOrEmpty(sessionUser.get("fName")));
         List<String> mskList = new ArrayList<String>();
         if (body.get("mskList") instanceof List) {
@@ -2700,11 +2609,11 @@ public class PortalApiServlet extends HttpServlet {
             conn = Connect.getConnection("mySql");
             List<Integer> resIds = firstMsk.length() > 0 ? queryResonatorIdsForMsk(conn, firstMsk) : new ArrayList<Integer>();
             int newId = (int) (System.currentTimeMillis() % 100000);
-            String protNum = "П-" + new SimpleDateFormat("yyMMdd-HHmm").format(new Date());
+            String protNum = "Рџ-" + new SimpleDateFormat("yyMMdd-HHmm").format(new Date());
 
             if (tableExists(conn, "psi_protokol_archive")) {
                 pst = conn.prepareStatement(
-                        "INSERT INTO psi_protokol_archive (ProtocolNumber, OrderNumber, MSK, PsiType, TotalCount, PassCount, Author, CreatedAt, Status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Черновик')",
+                        "INSERT INTO psi_protokol_archive (ProtocolNumber, OrderNumber, MSK, PsiType, TotalCount, PassCount, Author, CreatedAt, Status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Р§РµСЂРЅРѕРІРёРє')",
                         Statement.RETURN_GENERATED_KEYS);
                 pst.setString(1, protNum);
                 pst.setString(2, orderNumber);
@@ -2726,20 +2635,20 @@ public class PortalApiServlet extends HttpServlet {
             p.put("protocolNumber", protNum);
             p.put("orderNumber", orderNumber);
             p.put("mskList", mskList);
-            p.put("spc", "СПЦ БД НПК-2");
-            p.put("nomenklatura", "Партия " + firstMsk);
+            p.put("spc", "РЎРџР¦ Р‘Р” РќРџРљ-2");
+            p.put("nomenklatura", "РџР°СЂС‚РёСЏ " + firstMsk);
             p.put("psiType", psiType);
             p.put("totalCount", Integer.valueOf(resIds.size()));
             p.put("passCount", Integer.valueOf(resIds.size()));
             p.put("author", author);
             p.put("createdAt", nowStr);
-            p.put("status", "Черновик");
+            p.put("status", "Р§РµСЂРЅРѕРІРёРє");
             p.put("resonatorIds", resIds);
             resp.setStatus(HttpServletResponse.SC_CREATED);
             out.print(JsonUtil.toJson(p));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка создания протокола: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СЃРѕР·РґР°РЅРёСЏ РїСЂРѕС‚РѕРєРѕР»Р°: " + ex.getMessage());
         } finally {
             closeQuietly(keys, pst, conn);
         }
@@ -2753,7 +2662,7 @@ public class PortalApiServlet extends HttpServlet {
         try {
             conn = Connect.getConnection("mySql");
             if (tableExists(conn, "psi_protokol_archive")) {
-                pst = conn.prepareStatement("UPDATE psi_protokol_archive SET Status = 'Утверждён' WHERE ID = ?");
+                pst = conn.prepareStatement("UPDATE psi_protokol_archive SET Status = 'РЈС‚РІРµСЂР¶РґС‘РЅ' WHERE ID = ?");
                 pst.setInt(1, id);
                 pst.executeUpdate();
                 sel = conn.prepareStatement("SELECT * FROM psi_protokol_archive WHERE ID = ?");
@@ -2766,20 +2675,20 @@ public class PortalApiServlet extends HttpServlet {
             }
             Map<String, Object> res = new HashMap<String, Object>();
             res.put("id", Integer.valueOf(id));
-            res.put("protocolNumber", "П-" + (1000 + id));
-            res.put("status", "Утверждён");
+            res.put("protocolNumber", "Рџ-" + (1000 + id));
+            res.put("status", "РЈС‚РІРµСЂР¶РґС‘РЅ");
             res.put("resonatorIds", new ArrayList<Integer>());
             out.print(JsonUtil.toJson(res));
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка утверждения протокола: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СѓС‚РІРµСЂР¶РґРµРЅРёСЏ РїСЂРѕС‚РѕРєРѕР»Р°: " + ex.getMessage());
         } finally {
             closeQuietly(rs, sel, null);
             closeQuietly(null, pst, conn);
         }
     }
 
-    // ==================== Администрирование, DB_Sync и БД control ====================
+    // ==================== РђРґРјРёРЅРёСЃС‚СЂРёСЂРѕРІР°РЅРёРµ, DB_Sync Рё Р‘Р” control ====================
 
     private void handleAdminSync(PrintWriter out) {
         long t0 = System.currentTimeMillis();
@@ -2788,7 +2697,7 @@ public class PortalApiServlet extends HttpServlet {
         long myLatency = Math.max(1L, System.currentTimeMillis() - t0);
 
         long t1 = System.currentTimeMillis();
-        int nomRows = countTable("MSSql", "SELECT COUNT(*) FROM Номенклатура");
+        int nomRows = countTable("MSSql", "SELECT COUNT(*) FROM РќРѕРјРµРЅРєР»Р°С‚СѓСЂР°");
         boolean mssqlOnline = nomRows > 0;
         long msLatency = Math.max(1L, System.currentTimeMillis() - t1);
 
@@ -2824,7 +2733,7 @@ public class PortalApiServlet extends HttpServlet {
 
             Map<String, Object> jMy = new HashMap<String, Object>();
             jMy.put("id", "mysql-sync");
-            jMy.put("jobName", "Репликация MySQL Master → Slave (DB_Sync)");
+            jMy.put("jobName", "Р РµРїР»РёРєР°С†РёСЏ MySQL Master в†’ Slave (DB_Sync)");
             jMy.put("category", "mysql");
             jMy.put("source", NPK2ServerConstants.MYSQL_Main_Server.get("IP"));
             jMy.put("target", "Slave / Control");
@@ -2832,8 +2741,8 @@ public class PortalApiServlet extends HttpServlet {
             jMy.put("lastSync", nowStr);
             jMy.put("processedRows", Integer.valueOf(psiRows + journalRows));
             jMy.put("lastDurationMs", Integer.valueOf((int) objDouble(slaveSyncTime, 0.0)));
-            jMy.put("status", slaveRunning ? "Активна" : "Остановлена");
-            jMy.put("message", "Синхронизация таблиц: " + slaveStatus + "% · psidata=" + psiRows);
+            jMy.put("status", slaveRunning ? "РђРєС‚РёРІРЅР°" : "РћСЃС‚Р°РЅРѕРІР»РµРЅР°");
+            jMy.put("message", "РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ С‚Р°Р±Р»РёС†: " + slaveStatus + "% В· psidata=" + psiRows);
             jobs.add(jMy);
 
             if (ctrl != null && tableExists(ctrl, "synctablesrq")) {
@@ -2850,7 +2759,7 @@ public class PortalApiServlet extends HttpServlet {
 
                     Map<String, Object> jm = new HashMap<String, Object>();
                     jm.put("id", "mssql-" + tbl);
-                    jm.put("jobName", "Синхронизация MSSQL ↔ MySQL (" + tbl + ")");
+                    jm.put("jobName", "РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ MSSQL в†” MySQL (" + tbl + ")");
                     jm.put("category", "mssql");
                     jm.put("tableName", tbl);
                     jm.put("syncType", syncType);
@@ -2860,8 +2769,8 @@ public class PortalApiServlet extends HttpServlet {
                     jm.put("lastSync", lastSync);
                     jm.put("processedRows", Integer.valueOf(nomRows));
                     jm.put("lastDurationMs", Integer.valueOf(dur));
-                    jm.put("status", running ? "Активна" : "Остановлена");
-                    jm.put("message", "Статус: " + round1(pct) + "% · Тип: " + syncType);
+                    jm.put("status", running ? "РђРєС‚РёРІРЅР°" : "РћСЃС‚Р°РЅРѕРІР»РµРЅР°");
+                    jm.put("message", "РЎС‚Р°С‚СѓСЃ: " + round1(pct) + "% В· РўРёРї: " + syncType);
                     jobs.add(jm);
 
                     List<String> missing = detectMissingColumns(msConn, mapRqSourceTable(tbl), "MSSql", mainConn, tbl);
@@ -2880,7 +2789,7 @@ public class PortalApiServlet extends HttpServlet {
                     ts.put("durationMs", Integer.valueOf(dur));
                     ts.put("missingColumns", missing);
                     ts.put("schemaStatus", missing.isEmpty() ? "ok" : "drifted");
-                    ts.put("statusText", missing.isEmpty() ? "Схема совпадает" : ("Новые колонки MSSQL: " + missing.size()));
+                    ts.put("statusText", missing.isEmpty() ? "РЎС…РµРјР° СЃРѕРІРїР°РґР°РµС‚" : ("РќРѕРІС‹Рµ РєРѕР»РѕРЅРєРё MSSQL: " + missing.size()));
                     tables.add(ts);
                 }
                 closeQuietly(rs, st, null);
@@ -2909,7 +2818,7 @@ public class PortalApiServlet extends HttpServlet {
                     ts.put("durationMs", Integer.valueOf(safeInt(rs, "Server1_Sync_Time", 0)));
                     ts.put("missingColumns", new ArrayList<String>());
                     ts.put("schemaStatus", "ok");
-                    ts.put("statusText", "Синхронизация " + round1(pct) + "%");
+                    ts.put("statusText", "РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ " + round1(pct) + "%");
                     tables.add(ts);
                 }
             }
@@ -2924,7 +2833,7 @@ public class PortalApiServlet extends HttpServlet {
         if (jobs.size() < 2) {
             Map<String, Object> j2 = new HashMap<String, Object>();
             j2.put("id", "mssql-LotRK");
-            j2.put("jobName", "Синхронизация партий MSSQL ↔ MySQL (LotRK)");
+            j2.put("jobName", "РЎРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ РїР°СЂС‚РёР№ MSSQL в†” MySQL (LotRK)");
             j2.put("category", "mssql");
             j2.put("tableName", "LotRK");
             j2.put("syncType", "JoinData");
@@ -2933,15 +2842,15 @@ public class PortalApiServlet extends HttpServlet {
             j2.put("running", Boolean.valueOf(mssqlOnline));
             j2.put("lastSync", nowStr);
             j2.put("processedRows", Integer.valueOf(nomRows));
-            j2.put("status", mssqlOnline ? "Активна" : "Остановлена");
-            j2.put("message", mssqlOnline ? "Соединение MSSQL ↔ MySQL активно" : "MSSQL недоступен");
+            j2.put("status", mssqlOnline ? "РђРєС‚РёРІРЅР°" : "РћСЃС‚Р°РЅРѕРІР»РµРЅР°");
+            j2.put("message", mssqlOnline ? "РЎРѕРµРґРёРЅРµРЅРёРµ MSSQL в†” MySQL Р°РєС‚РёРІРЅРѕ" : "MSSQL РЅРµРґРѕСЃС‚СѓРїРµРЅ");
             jobs.add(j2);
         }
 
         List<Map<String, Object>> nodes = new ArrayList<Map<String, Object>>();
-        nodes.add(makeNode("tomcat-85", "Apache Tomcat 8.5.79", "localhost:8080/Main", "Контейнер сервлетов WAR", true, "Активен", (int) myLatency));
-        nodes.add(makeNode("mysql-npk2", "MySQL Server (НПК-2)", NPK2ServerConstants.MYSQL_Main_Server.get("IP"), "Основная БД замеров", psiRows >= 0, "Активен", (int) myLatency));
-        nodes.add(makeNode("mssql-erp", "MS SQL Server (ERP)", NPK2ServerConstants.MSSQL_Server.get("IP"), "Справочник Номенклатуры и КД", mssqlOnline, mssqlOnline ? "Активен" : "Недоступен", (int) msLatency));
+        nodes.add(makeNode("tomcat-85", "Apache Tomcat 8.5.79", "localhost:8080/Main", "РљРѕРЅС‚РµР№РЅРµСЂ СЃРµСЂРІР»РµС‚РѕРІ WAR", true, "РђРєС‚РёРІРµРЅ", (int) myLatency));
+        nodes.add(makeNode("mysql-npk2", "MySQL Server (РќРџРљ-2)", NPK2ServerConstants.MYSQL_Main_Server.get("IP"), "РћСЃРЅРѕРІРЅР°СЏ Р‘Р” Р·Р°РјРµСЂРѕРІ", psiRows >= 0, "РђРєС‚РёРІРµРЅ", (int) myLatency));
+        nodes.add(makeNode("mssql-erp", "MS SQL Server (ERP)", NPK2ServerConstants.MSSQL_Server.get("IP"), "РЎРїСЂР°РІРѕС‡РЅРёРє РќРѕРјРµРЅРєР»Р°С‚СѓСЂС‹ Рё РљР”", mssqlOnline, mssqlOnline ? "РђРєС‚РёРІРµРЅ" : "РќРµРґРѕСЃС‚СѓРїРµРЅ", (int) msLatency));
 
         List<Map<String, Object>> logs = queryServerLogs(connOrNull("mySql"));
 
@@ -2954,19 +2863,19 @@ public class PortalApiServlet extends HttpServlet {
     }
 
     private String mapRqSourceTable(String sqlTable) {
-        if ("Извещение".equals(sqlTable)) return "ИзвещениеЗаказЗапрос";
-        if ("msk_rk".equals(sqlTable)) return "мск";
-        if ("nomeklatura_rk".equals(sqlTable)) return "Номенклатура";
-        if ("resonatorType_RQ".equals(sqlTable)) return "НомРКНомера";
-        if ("LotRK".equals(sqlTable)) return "ИзвещенияЗаказыНомераИзделий";
-        if ("заказы1с_новые".equals(sqlTable)) return "Заказы1СНовые";
+        if ("РР·РІРµС‰РµРЅРёРµ".equals(sqlTable)) return "РР·РІРµС‰РµРЅРёРµР—Р°РєР°Р·Р—Р°РїСЂРѕСЃ";
+        if ("msk_rk".equals(sqlTable)) return "РјСЃРє";
+        if ("nomeklatura_rk".equals(sqlTable)) return "РќРѕРјРµРЅРєР»Р°С‚СѓСЂР°";
+        if ("resonatorType_RQ".equals(sqlTable)) return "РќРѕРјР РљРќРѕРјРµСЂР°";
+        if ("LotRK".equals(sqlTable)) return "РР·РІРµС‰РµРЅРёСЏР—Р°РєР°Р·С‹РќРѕРјРµСЂР°РР·РґРµР»РёР№";
+        if ("Р·Р°РєР°Р·С‹1СЃ_РЅРѕРІС‹Рµ".equals(sqlTable)) return "Р—Р°РєР°Р·С‹1РЎРќРѕРІС‹Рµ";
         return sqlTable;
     }
 
     private List<String> detectMissingColumns(Connection srcConn, String srcTable, String srcType, Connection dstConn, String dstTable) {
         List<String> missing = new ArrayList<String>();
         if (srcConn == null || dstConn == null) return missing;
-        if (!srcTable.matches("^[A-Za-zА-Яа-яЁё0-9_ ]{1,64}$") || !dstTable.matches("^[A-Za-zА-Яа-яЁё0-9_ ]{1,64}$")) {
+        if (!srcTable.matches("^[A-Za-zРђ-РЇР°-СЏРЃС‘0-9_ ]{1,64}$") || !dstTable.matches("^[A-Za-zРђ-РЇР°-СЏРЃС‘0-9_ ]{1,64}$")) {
             return missing;
         }
         Statement sSt = null;
@@ -3013,11 +2922,11 @@ public class PortalApiServlet extends HttpServlet {
                 if ("Run".equalsIgnoreCase(cur)) {
                     lot.SetStatus("Stop");
                     running = false;
-                    syncMessages.add("Остановлена синхронизация таблицы " + tbl);
+                    syncMessages.add("РћСЃС‚Р°РЅРѕРІР»РµРЅР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ С‚Р°Р±Р»РёС†С‹ " + tbl);
                 } else {
                     lot.SetStatus("Run");
                     running = true;
-                    syncMessages.add("Запущена синхронизация таблицы " + tbl);
+                    syncMessages.add("Р—Р°РїСѓС‰РµРЅР° СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёСЏ С‚Р°Р±Р»РёС†С‹ " + tbl);
                 }
             }
         } catch (Exception ex) {
@@ -3027,8 +2936,8 @@ public class PortalApiServlet extends HttpServlet {
         job.put("id", jobId);
         job.put("running", Boolean.valueOf(running));
         job.put("lastSync", nowStr);
-        job.put("status", running ? "Активна" : "Остановлена");
-        job.put("message", syncMessages.isEmpty() ? "Команда выполнена" : syncMessages.get(0));
+        job.put("status", running ? "РђРєС‚РёРІРЅР°" : "РћСЃС‚Р°РЅРѕРІР»РµРЅР°");
+        job.put("message", syncMessages.isEmpty() ? "РљРѕРјР°РЅРґР° РІС‹РїРѕР»РЅРµРЅР°" : syncMessages.get(0));
         out.print(JsonUtil.toJson(job));
     }
 
@@ -3075,29 +2984,29 @@ public class PortalApiServlet extends HttpServlet {
         out.print(JsonUtil.toJson(res));
     }
 
-    // ==================== Настройки путей и БД control (горячая перезагрузка) ====================
+    // ==================== РќР°СЃС‚СЂРѕР№РєРё РїСѓС‚РµР№ Рё Р‘Р” control (РіРѕСЂСЏС‡Р°СЏ РїРµСЂРµР·Р°РіСЂСѓР·РєР°) ====================
 
     private void handleGetAdminConfig(PrintWriter out) {
         NPK2ServerConstants.reloadConfigFromControl();
         Map<String, String> snap = NPK2ServerConstants.getFolderPathsSnapshot();
 
         List<Map<String, Object>> folders = new ArrayList<Map<String, Object>>();
-        folders.add(makeFolderConfig("web-archive", "WEB_FILES_ARCHIVE", "Каталог файлового архива ПСИ",
-                firstNonEmpty(snap.get("WEB_FILES_ARCHIVE"), "/srv/npk2/archive"), "archive", "Корневая папка архива файлов стендов ПСИ"));
-        folders.add(makeFolderConfig("software-dir", "Software_Dir", "Каталог дистрибутивов П.О.",
-                firstNonEmpty(snap.get("Software_Dir"), "C:/BitNamiJBossStack/jboss/welcome-content/Software"), "software", "Хранилище дистрибутивов UploadFilesServlet"));
-        folders.add(makeFolderConfig("docs-dir", "Docs_Dir", "Каталог документации и ТУ",
-                firstNonEmpty(snap.get("Docs_Dir"), "/srv/npk2/docs"), "software", "Технические условия, паспорта и инструкции"));
-        folders.add(makeFolderConfig("sync-dir", "Sync_Directory", "Временный кэш синхронизации БД",
-                firstNonEmpty(snap.get("Sync_Directory"), "/srv/npk2/sync_cache"), "sync", "Директория обмена DB_Sync / CompressFile"));
-        folders.add(makeFolderConfig("marker-m10-temp", "MarkerM10temp", "Буфер маркиратора M10 (temp)",
-                firstNonEmpty(snap.get("MarkerM10temp"), NPK2ServerConstants.MarkerM10temp), "marker", "Временные файлы для SinMark M10"));
-        folders.add(makeFolderConfig("marker-m10-exe", "MarkerM10exe", "Исполняемый файл маркиратора M10",
-                firstNonEmpty(snap.get("MarkerM10exe"), NPK2ServerConstants.MarkerM10exe), "marker", "Путь к MARKER.exe"));
-        folders.add(makeFolderConfig("marker-lncs-temp", "MarkerLNCStemp", "Буфер лазерного маркиратора LNCS",
-                firstNonEmpty(snap.get("MarkerLNCStemp"), NPK2ServerConstants.MarkerLNCStemp), "marker", "Выходные файлы заданий LNCS"));
-        folders.add(makeFolderConfig("marker-lncs-exe", "MarkerLNCSexe", "Исполняемый файл маркиратора LNCS",
-                firstNonEmpty(snap.get("MarkerLNCSexe"), NPK2ServerConstants.MarkerLNCSexe), "marker", "Путь к marker.exe (LNCS)"));
+        folders.add(makeFolderConfig("web-archive", "WEB_FILES_ARCHIVE", "РљР°С‚Р°Р»РѕРі С„Р°Р№Р»РѕРІРѕРіРѕ Р°СЂС…РёРІР° РџРЎР",
+                firstNonEmpty(snap.get("WEB_FILES_ARCHIVE"), "/srv/npk2/archive"), "archive", "РљРѕСЂРЅРµРІР°СЏ РїР°РїРєР° Р°СЂС…РёРІР° С„Р°Р№Р»РѕРІ СЃС‚РµРЅРґРѕРІ РџРЎР"));
+        folders.add(makeFolderConfig("software-dir", "Software_Dir", "РљР°С‚Р°Р»РѕРі РґРёСЃС‚СЂРёР±СѓС‚РёРІРѕРІ Рџ.Рћ.",
+                firstNonEmpty(snap.get("Software_Dir"), "C:/BitNamiJBossStack/jboss/welcome-content/Software"), "software", "РҐСЂР°РЅРёР»РёС‰Рµ РґРёСЃС‚СЂРёР±СѓС‚РёРІРѕРІ UploadFilesServlet"));
+        folders.add(makeFolderConfig("docs-dir", "Docs_Dir", "РљР°С‚Р°Р»РѕРі РґРѕРєСѓРјРµРЅС‚Р°С†РёРё Рё РўРЈ",
+                firstNonEmpty(snap.get("Docs_Dir"), "/srv/npk2/docs"), "software", "РўРµС…РЅРёС‡РµСЃРєРёРµ СѓСЃР»РѕРІРёСЏ, РїР°СЃРїРѕСЂС‚Р° Рё РёРЅСЃС‚СЂСѓРєС†РёРё"));
+        folders.add(makeFolderConfig("sync-dir", "Sync_Directory", "Р’СЂРµРјРµРЅРЅС‹Р№ РєСЌС€ СЃРёРЅС…СЂРѕРЅРёР·Р°С†РёРё Р‘Р”",
+                firstNonEmpty(snap.get("Sync_Directory"), "/srv/npk2/sync_cache"), "sync", "Р”РёСЂРµРєС‚РѕСЂРёСЏ РѕР±РјРµРЅР° DB_Sync / CompressFile"));
+        folders.add(makeFolderConfig("marker-m10-temp", "MarkerM10temp", "Р‘СѓС„РµСЂ РјР°СЂРєРёСЂР°С‚РѕСЂР° M10 (temp)",
+                firstNonEmpty(snap.get("MarkerM10temp"), NPK2ServerConstants.MarkerM10temp), "marker", "Р’СЂРµРјРµРЅРЅС‹Рµ С„Р°Р№Р»С‹ РґР»СЏ SinMark M10"));
+        folders.add(makeFolderConfig("marker-m10-exe", "MarkerM10exe", "РСЃРїРѕР»РЅСЏРµРјС‹Р№ С„Р°Р№Р» РјР°СЂРєРёСЂР°С‚РѕСЂР° M10",
+                firstNonEmpty(snap.get("MarkerM10exe"), NPK2ServerConstants.MarkerM10exe), "marker", "РџСѓС‚СЊ Рє MARKER.exe"));
+        folders.add(makeFolderConfig("marker-lncs-temp", "MarkerLNCStemp", "Р‘СѓС„РµСЂ Р»Р°Р·РµСЂРЅРѕРіРѕ РјР°СЂРєРёСЂР°С‚РѕСЂР° LNCS",
+                firstNonEmpty(snap.get("MarkerLNCStemp"), NPK2ServerConstants.MarkerLNCStemp), "marker", "Р’С‹С…РѕРґРЅС‹Рµ С„Р°Р№Р»С‹ Р·Р°РґР°РЅРёР№ LNCS"));
+        folders.add(makeFolderConfig("marker-lncs-exe", "MarkerLNCSexe", "РСЃРїРѕР»РЅСЏРµРјС‹Р№ С„Р°Р№Р» РјР°СЂРєРёСЂР°С‚РѕСЂР° LNCS",
+                firstNonEmpty(snap.get("MarkerLNCSexe"), NPK2ServerConstants.MarkerLNCSexe), "marker", "РџСѓС‚СЊ Рє marker.exe (LNCS)"));
 
         List<Map<String, Object>> servers = new ArrayList<Map<String, Object>>();
         Connection ctrl = null;
@@ -3139,8 +3048,8 @@ public class PortalApiServlet extends HttpServlet {
         }
 
         if (servers.isEmpty()) {
-            servers.add(makeDefaultServerDto(1, "Основной MySQL (Master)", "Master", "mySql", NPK2ServerConstants.MYSQL_Main_Server));
-            servers.add(makeDefaultServerDto(2, "Служебный MySQL (control)", "Control", "mySql", NPK2ServerConstants.MYSQL_Control_Server));
+            servers.add(makeDefaultServerDto(1, "РћСЃРЅРѕРІРЅРѕР№ MySQL (Master)", "Master", "mySql", NPK2ServerConstants.MYSQL_Main_Server));
+            servers.add(makeDefaultServerDto(2, "РЎР»СѓР¶РµР±РЅС‹Р№ MySQL (control)", "Control", "mySql", NPK2ServerConstants.MYSQL_Control_Server));
             servers.add(makeDefaultServerDto(3, "MS SQL Server ERP (RqSql)", "MSSql", "MSSql", NPK2ServerConstants.MSSQL_Server));
         }
 
@@ -3255,7 +3164,7 @@ public class PortalApiServlet extends HttpServlet {
             handleGetAdminConfig(out);
         } catch (Exception ex) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            sendError(out, "Ошибка сохранения настроек control: " + ex.getMessage());
+            sendError(out, "РћС€РёР±РєР° СЃРѕС…СЂР°РЅРµРЅРёСЏ РЅР°СЃС‚СЂРѕРµРє control: " + ex.getMessage());
         } finally {
             closeQuietly(null, srvPassPst, null);
             closeQuietly(null, srvPst, null);
@@ -3270,14 +3179,14 @@ public class PortalApiServlet extends HttpServlet {
         boolean writable = false;
         String msg;
         if (rawPath.length() == 0) {
-            msg = "Путь не может быть пустым";
+            msg = "РџСѓС‚СЊ РЅРµ РјРѕР¶РµС‚ Р±С‹С‚СЊ РїСѓСЃС‚С‹Рј";
         } else {
             File f = new File(rawPath);
             exists = f.exists();
             writable = exists && f.canWrite();
             msg = exists
-                    ? ("Путь проверен: " + rawPath + (writable ? " (доступен R/W)" : " (только чтение)"))
-                    : ("Путь не найден на сервере Tomcat: " + rawPath);
+                    ? ("РџСѓС‚СЊ РїСЂРѕРІРµСЂРµРЅ: " + rawPath + (writable ? " (РґРѕСЃС‚СѓРїРµРЅ R/W)" : " (С‚РѕР»СЊРєРѕ С‡С‚РµРЅРёРµ)"))
+                    : ("РџСѓС‚СЊ РЅРµ РЅР°Р№РґРµРЅ РЅР° СЃРµСЂРІРµСЂРµ Tomcat: " + rawPath);
         }
         Map<String, Object> res = new HashMap<String, Object>();
         res.put("exists", Boolean.valueOf(exists));
@@ -3327,10 +3236,10 @@ public class PortalApiServlet extends HttpServlet {
                 online = readMs >= 0;
             }
             msg = online
-                    ? ("Соединение " + ip + ":" + port + "/" + dbName + " активно (R: " + readMs + " мс, W: " + writeMs + " мс)")
-                    : ("Не удалось подключиться к " + ip + ":" + port + "/" + dbName);
+                    ? ("РЎРѕРµРґРёРЅРµРЅРёРµ " + ip + ":" + port + "/" + dbName + " Р°РєС‚РёРІРЅРѕ (R: " + readMs + " РјСЃ, W: " + writeMs + " РјСЃ)")
+                    : ("РќРµ СѓРґР°Р»РѕСЃСЊ РїРѕРґРєР»СЋС‡РёС‚СЊСЃСЏ Рє " + ip + ":" + port + "/" + dbName);
         } catch (Exception ex) {
-            msg = "Ошибка подключения: " + ex.getMessage();
+            msg = "РћС€РёР±РєР° РїРѕРґРєР»СЋС‡РµРЅРёСЏ: " + ex.getMessage();
         }
         Map<String, Object> res = new HashMap<String, Object>();
         res.put("online", Boolean.valueOf(online));
@@ -3340,7 +3249,7 @@ public class PortalApiServlet extends HttpServlet {
         out.print(JsonUtil.toJson(res));
     }
 
-    // ==================== Аналитика DashBoard_New ====================
+    // ==================== РђРЅР°Р»РёС‚РёРєР° DashBoard_New ====================
 
     @SuppressWarnings("unchecked")
     private void handleAnalytics(String pathInfo, HttpServletRequest req, HttpServletResponse resp, PrintWriter out) throws IOException {
@@ -3615,7 +3524,7 @@ public class PortalApiServlet extends HttpServlet {
         }
 
         if ("/analytics/virtual-measure".equals(pathInfo)) {
-            String spcCode = firstNonEmpty(strOrEmpty(body.get("spcCode")), "СПЦ-10.000-АТ3");
+            String spcCode = firstNonEmpty(strOrEmpty(body.get("spcCode")), "РЎРџР¦-10.000-РђРў3");
             String sourceMsk = strOrEmpty(body.get("sourceMsk")).trim();
             String sourceMachine = strOrEmpty(body.get("sourceMachine")).trim();
             int sampleSize = Math.min(60, Math.max(3, (int) objDouble(body.get("sampleSize"), 16.0)));
@@ -3702,11 +3611,11 @@ public class PortalApiServlet extends HttpServlet {
                 double fptp = round3(Math.max(0.1, fmax - fmin));
 
                 List<String> failReasons = new ArrayList<String>();
-                if (f25 < fMinLim || f25 > fMaxLim) failReasons.add("ΔF₂₅ вне [" + fMinLim + "; +" + fMaxLim + "] ppm");
-                if (r25 > rMaxLim) failReasons.add("R₂₅ > " + rMaxLim + " Ом");
-                if (fptp > fptpMaxLim) failReasons.add("ТЧХ > " + fptpMaxLim + " ppm");
-                if (mono > monoMaxLim) failReasons.add("Монотонность > " + monoMaxLim + " ppm");
-                if (qVal < qMinLim) failReasons.add("Q < " + qMinLim + " тыс.");
+                if (f25 < fMinLim || f25 > fMaxLim) failReasons.add("О”Fв‚‚в‚… РІРЅРµ [" + fMinLim + "; +" + fMaxLim + "] ppm");
+                if (r25 > rMaxLim) failReasons.add("Rв‚‚в‚… > " + rMaxLim + " РћРј");
+                if (fptp > fptpMaxLim) failReasons.add("РўР§РҐ > " + fptpMaxLim + " ppm");
+                if (mono > monoMaxLim) failReasons.add("РњРѕРЅРѕС‚РѕРЅРЅРѕСЃС‚СЊ > " + monoMaxLim + " ppm");
+                if (qVal < qMinLim) failReasons.add("Q < " + qMinLim + " С‚С‹СЃ.");
                 boolean passed = failReasons.isEmpty();
                 if (passed) passCount++;
                 for (int fi = 0; fi < failReasons.size(); fi++) {
@@ -3724,7 +3633,7 @@ public class PortalApiServlet extends HttpServlet {
                 Map<String, Object> item = new HashMap<String, Object>();
                 item.put("id", Integer.valueOf(70000 + i));
                 item.put("measureId", Integer.valueOf(9999));
-                item.put("msk", tpl != null ? firstNonEmpty(strOrEmpty(tpl.get("msk")), "ВИРТ") : "ВИРТ");
+                item.put("msk", tpl != null ? firstNonEmpty(strOrEmpty(tpl.get("msk")), "Р’РР Рў") : "Р’РР Рў");
                 item.put("machine", tpl != null ? firstNonEmpty(strOrEmpty(tpl.get("machine")), "KH7700") : "KH7700");
                 item.put("n", "V-" + String.format("%03d", Integer.valueOf(i + 1)));
                 item.put("spc", spcCode);
@@ -3755,8 +3664,8 @@ public class PortalApiServlet extends HttpServlet {
 
             Map<String, Object> summary = new HashMap<String, Object>();
             summary.put("sourceSpc", spcCode);
-            summary.put("sourceMsk", sourceMsk.length() > 0 ? sourceMsk : "Вся выборка СПЦ");
-            summary.put("sourceMachine", sourceMachine.length() > 0 ? sourceMachine : "Все стенды");
+            summary.put("sourceMsk", sourceMsk.length() > 0 ? sourceMsk : "Р’СЃСЏ РІС‹Р±РѕСЂРєР° РЎРџР¦");
+            summary.put("sourceMachine", sourceMachine.length() > 0 ? sourceMachine : "Р’СЃРµ СЃС‚РµРЅРґС‹");
             summary.put("historicalCount", Integer.valueOf(filteredPool.size()));
             summary.put("meanF25", Double.valueOf(round3(meanF)));
             summary.put("stdF25", Double.valueOf(round3(stdF)));
@@ -3803,7 +3712,7 @@ public class PortalApiServlet extends HttpServlet {
         }
 
         resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-        sendError(out, "Неизвестный маршрут аналитики: " + pathInfo);
+        sendError(out, "РќРµРёР·РІРµСЃС‚РЅС‹Р№ РјР°СЂС€СЂСѓС‚ Р°РЅР°Р»РёС‚РёРєРё: " + pathInfo);
     }
 
     @SuppressWarnings("unchecked")
@@ -3819,28 +3728,28 @@ public class PortalApiServlet extends HttpServlet {
         double cpF = objDouble(summary.get("cpF25"), 1.0);
         double meanF = objDouble(summary.get("meanF25"), 0.0);
         double meanR = objDouble(summary.get("meanR25"), 12.0);
-        String spcCode = firstNonEmpty(strOrEmpty(vr.get("spcCode")), "СПЦ");
+        String spcCode = firstNonEmpty(strOrEmpty(vr.get("spcCode")), "РЎРџР¦");
 
         List<String> recs = new ArrayList<String>();
         if (cpkF < 1.33) {
-            recs.add("Сцентрировать настройку частоты ΔF₂₅ (среднее " + meanF + " ppm, Cpk=" + cpkF + ").");
+            recs.add("РЎС†РµРЅС‚СЂРёСЂРѕРІР°С‚СЊ РЅР°СЃС‚СЂРѕР№РєСѓ С‡Р°СЃС‚РѕС‚С‹ О”Fв‚‚в‚… (СЃСЂРµРґРЅРµРµ " + meanF + " ppm, Cpk=" + cpkF + ").");
         }
         if (meanR > 18.0) {
-            recs.add("Проверить качество напыления/контакта электродов: среднее R₂₅ = " + meanR + " Ом.");
+            recs.add("РџСЂРѕРІРµСЂРёС‚СЊ РєР°С‡РµСЃС‚РІРѕ РЅР°РїС‹Р»РµРЅРёСЏ/РєРѕРЅС‚Р°РєС‚Р° СЌР»РµРєС‚СЂРѕРґРѕРІ: СЃСЂРµРґРЅРµРµ Rв‚‚в‚… = " + meanR + " РћРј.");
         }
         if (recs.isEmpty()) {
-            recs.add("Запас воспроизводимости Cpk=" + cpkF + " достаточен для запуска партии в ПСИ.");
+            recs.add("Р—Р°РїР°СЃ РІРѕСЃРїСЂРѕРёР·РІРѕРґРёРјРѕСЃС‚Рё Cpk=" + cpkF + " РґРѕСЃС‚Р°С‚РѕС‡РµРЅ РґР»СЏ Р·Р°РїСѓСЃРєР° РїР°СЂС‚РёРё РІ РџРЎР.");
         }
 
         String riskLevel = yieldPct >= 90.0 ? "low" : (yieldPct >= 75.0 ? "medium" : "high");
-        String fallbackSummary = "СПЦ " + spcCode + ": прогнозируемый выход годных " + yieldPct + "%, Cpk(ΔF)=" + cpkF + ", Cp=" + cpF + ", среднее R₂₅=" + meanR + " Ом.";
+        String fallbackSummary = "РЎРџР¦ " + spcCode + ": РїСЂРѕРіРЅРѕР·РёСЂСѓРµРјС‹Р№ РІС‹С…РѕРґ РіРѕРґРЅС‹С… " + yieldPct + "%, Cpk(О”F)=" + cpkF + ", Cp=" + cpF + ", СЃСЂРµРґРЅРµРµ Rв‚‚в‚…=" + meanR + " РћРј.";
 
         String apiKey = System.getenv("GEMINI_API_KEY");
         if (apiKey != null && apiKey.trim().length() > 0) {
             try {
-                String prompt = "Ты ведущий инженер-технолог производства кварцевых резонаторов АО Морион НПК-2. "
-                        + "Кратко (на русском языке) оцени результаты виртуального замера: " + fallbackSummary
-                        + ". Ответь JSON: {\"summary\":\"...\",\"recommendations\":[\"...\",\"...\"],\"riskLevel\":\"low|medium|high\"}.";
+                String prompt = "РўС‹ РІРµРґСѓС‰РёР№ РёРЅР¶РµРЅРµСЂ-С‚РµС…РЅРѕР»РѕРі РїСЂРѕРёР·РІРѕРґСЃС‚РІР° РєРІР°СЂС†РµРІС‹С… СЂРµР·РѕРЅР°С‚РѕСЂРѕРІ РђРћ РњРѕСЂРёРѕРЅ РќРџРљ-2. "
+                        + "РљСЂР°С‚РєРѕ (РЅР° СЂСѓСЃСЃРєРѕРј СЏР·С‹РєРµ) РѕС†РµРЅРё СЂРµР·СѓР»СЊС‚Р°С‚С‹ РІРёСЂС‚СѓР°Р»СЊРЅРѕРіРѕ Р·Р°РјРµСЂР°: " + fallbackSummary
+                        + ". РћС‚РІРµС‚СЊ JSON: {\"summary\":\"...\",\"recommendations\":[\"...\",\"...\"],\"riskLevel\":\"low|medium|high\"}.";
                 Map<String, Object> part = new HashMap<String, Object>();
                 part.put("text", prompt);
                 Map<String, Object> content = new HashMap<String, Object>();
@@ -3913,7 +3822,7 @@ public class PortalApiServlet extends HttpServlet {
         double mad = n > 0 ? Math.max(0.05, absDev[n / 2]) : 0.05;
         double threshold = Math.max(0.25, madK * 1.4826 * mad);
 
-        // Вторая разность относительно соседей для выявления точечных сбоев на гладких кривых ТЧХ
+        // Р’С‚РѕСЂР°СЏ СЂР°Р·РЅРѕСЃС‚СЊ РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ СЃРѕСЃРµРґРµР№ РґР»СЏ РІС‹СЏРІР»РµРЅРёСЏ С‚РѕС‡РµС‡РЅС‹С… СЃР±РѕРµРІ РЅР° РіР»Р°РґРєРёС… РєСЂРёРІС‹С… РўР§РҐ
         int outlierCount = 0;
         boolean[] isOut = new boolean[n];
         double[] residuals = new double[n];
@@ -4019,7 +3928,7 @@ public class PortalApiServlet extends HttpServlet {
 
                     Map<String, Object> rec = new HashMap<String, Object>();
                     rec.put("id", Integer.valueOf(safeInt(rs, "ID", records.size() + 1)));
-                    rec.put("msk", firstNonEmpty(safeStr(rs, "MSK"), "МСК"));
+                    rec.put("msk", firstNonEmpty(safeStr(rs, "MSK"), "РњРЎРљ"));
                     rec.put("n", firstNonEmpty(safeStr(rs, "N"), String.valueOf(records.size() + 1)));
                     rec.put("offsets", offsets);
                     rec.put("passed", Boolean.valueOf(hz10 <= -100.0 && hz1k <= -140.0));
@@ -4155,7 +4064,7 @@ public class PortalApiServlet extends HttpServlet {
         return fit;
     }
 
-    // ==================== Вспомогательные SQL/DTO утилиты ====================
+    // ==================== Р’СЃРїРѕРјРѕРіР°С‚РµР»СЊРЅС‹Рµ SQL/DTO СѓС‚РёР»РёС‚С‹ ====================
 
     private Map<String, Object> userObjToDto(User u) {
         Map<String, Object> dto = new HashMap<String, Object>();
@@ -4164,8 +4073,8 @@ public class PortalApiServlet extends HttpServlet {
         dto.put("fName", strOrEmpty(u.getFName()));
         dto.put("name", strOrEmpty(u.getName()));
         dto.put("pName", strOrEmpty(u.getPName()));
-        dto.put("post", firstNonEmpty(strOrEmpty(u.getOtdel()), "Сотрудник НПК-2"));
-        dto.put("department", firstNonEmpty(strOrEmpty(u.getOtdel()), "НПК-2"));
+        dto.put("post", firstNonEmpty(strOrEmpty(u.getOtdel()), "РЎРѕС‚СЂСѓРґРЅРёРє РќРџРљ-2"));
+        dto.put("department", firstNonEmpty(strOrEmpty(u.getOtdel()), "РќРџРљ-2"));
         dto.put("accessLevel", Integer.valueOf(u.getAccessLevel()));
         dto.put("email", strOrEmpty(u.getEmail()));
         dto.put("barCode", "");
@@ -4179,7 +4088,7 @@ public class PortalApiServlet extends HttpServlet {
         ResultSet rs = null;
         try {
             st = conn.createStatement();
-            rs = st.executeQuery("SELECT ID, Name, Fname, NName FROM `пользователи`");
+            rs = st.executeQuery("SELECT ID, Name, Fname, NName FROM `РїРѕР»СЊР·РѕРІР°С‚РµР»Рё`");
             while (rs.next()) {
                 String id = safeStr(rs, "ID");
                 String fn = safeStr(rs, "Fname");
@@ -4229,8 +4138,8 @@ public class PortalApiServlet extends HttpServlet {
                 rs = st.executeQuery("SELECT * FROM db_mssql_sync_log ORDER BY ID DESC LIMIT 15");
                 while (rs.next()) {
                     String msg = firstNonEmpty(safeStr(rs, "Text"), safeStr(rs, "Message"), safeStr(rs, "Name"));
-                    String lvl = msg.contains("ОШИБКА") || msg.contains("ERROR") ? "ERROR"
-                            : (msg.contains("SCHEMA") || msg.contains("колонка") ? "SCHEMA"
+                    String lvl = msg.contains("РћРЁРР‘РљРђ") || msg.contains("ERROR") ? "ERROR"
+                            : (msg.contains("SCHEMA") || msg.contains("РєРѕР»РѕРЅРєР°") ? "SCHEMA"
                             : (msg.contains("WARN") ? "WARN" : "INFO"));
                     Map<String, Object> row = new HashMap<String, Object>();
                     row.put("id", Integer.valueOf(logs.size() + 1));
@@ -4250,8 +4159,8 @@ public class PortalApiServlet extends HttpServlet {
                 rs = st.executeQuery("SELECT * FROM db_sync_log ORDER BY ID DESC LIMIT 15");
                 while (rs.next()) {
                     String msg = firstNonEmpty(safeStr(rs, "Text"), safeStr(rs, "Message"), safeStr(rs, "Name"));
-                    String lvl = msg.contains("ОШИБКА") || msg.contains("ERROR") ? "ERROR"
-                            : (msg.contains("SCHEMA") || msg.contains("колонка") ? "SCHEMA"
+                    String lvl = msg.contains("РћРЁРР‘РљРђ") || msg.contains("ERROR") ? "ERROR"
+                            : (msg.contains("SCHEMA") || msg.contains("РєРѕР»РѕРЅРєР°") ? "SCHEMA"
                             : (msg.contains("WARN") ? "WARN" : "INFO"));
                     Map<String, Object> row = new HashMap<String, Object>();
                     row.put("id", Integer.valueOf(1000 + logs.size() + 1));
@@ -4296,7 +4205,7 @@ public class PortalApiServlet extends HttpServlet {
             ok.put("level", "INFO");
             ok.put("category", "system");
             ok.put("source", "PortalApiServlet");
-            ok.put("message", "Соединение с базами MySQL/MSSQL активно (Apache Tomcat 8.5.79)");
+            ok.put("message", "РЎРѕРµРґРёРЅРµРЅРёРµ СЃ Р±Р°Р·Р°РјРё MySQL/MSSQL Р°РєС‚РёРІРЅРѕ (Apache Tomcat 8.5.79)");
             logs.add(ok);
         }
         return logs;
@@ -4423,8 +4332,8 @@ public class PortalApiServlet extends HttpServlet {
     private Map<String, Object> defaultSpec(String spcCode) {
         Map<String, Object> spec = new HashMap<String, Object>();
         spec.put("id", Integer.valueOf(1));
-        spec.put("code", spcCode != null && spcCode.length() > 0 && !"null".equals(spcCode) ? spcCode : "СПЦ-10.000-АТ3");
-        spec.put("name", "Спецификация БД НПК-2");
+        spec.put("code", spcCode != null && spcCode.length() > 0 && !"null".equals(spcCode) ? spcCode : "РЎРџР¦-10.000-РђРў3");
+        spec.put("name", "РЎРїРµС†РёС„РёРєР°С†РёСЏ Р‘Р” РќРџРљ-2");
         spec.put("params", new ArrayList<Object>());
         return spec;
     }

@@ -176,6 +176,13 @@ public final class PortalUtil {
             return null;
         }
         String s = String.valueOf(value).trim();
+        // Для строковых/нормируемых колонок пустое значение пишем как "no"
+        // («норма не задана») — совместимо с get_spc_map_for_row (Python).
+        if ((t.equals("char") || t.equals("varchar") || t.equals("text")
+                || t.equals("tinytext") || t.equals("mediumtext") || t.equals("longtext"))
+                && s.length() == 0) {
+            return "no";
+        }
         if (t.equals("tinyint") || t.equals("bit") || t.equals("bool") || t.equals("boolean")) {
             if (s.equalsIgnoreCase("true") || s.equals("1") || s.equalsIgnoreCase("yes") || s.equalsIgnoreCase("t")) {
                 return Integer.valueOf(1);
@@ -193,7 +200,8 @@ public final class PortalUtil {
             try {
                 return Double.valueOf(Double.parseDouble(s.replace(',', '.')));
             } catch (Exception ex) {
-                return Double.valueOf(0.0);
+                // Пустое/«no» в числовой норме -> NULL, а не 0 (иначе искажается норма).
+                return null;
             }
         }
         return s;

@@ -1,50 +1,47 @@
 package servlets.portal;
 
-import Admin.DB.Connect.Connect;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import servlets.api.JsonUtil;
 
 import static servlets.portal.PortalUtil.closeQuietly;
 import static servlets.portal.PortalUtil.firstNonEmpty;
 import static servlets.portal.PortalUtil.getColumnTypes;
 import static servlets.portal.PortalUtil.getTableColumns;
 import static servlets.portal.PortalUtil.objDouble;
-import static servlets.portal.PortalUtil.optDouble;
-import static servlets.portal.PortalUtil.optInt;
-import static servlets.portal.PortalUtil.safeInt;
 import static servlets.portal.PortalUtil.safeStr;
 import static servlets.portal.PortalUtil.strOrEmpty;
 import static servlets.portal.PortalUtil.tableExists;
 import static servlets.portal.PortalUtil.truncate;
 
 /**
- * Полный редактор спецификаций (порт DashBoard_New/SpecEditor).
+ * Редактор спецификаций (порт DashBoard/SpecEditor).
  *
- * Основа: CRUD по таблице specification + журналы specification_log /
- * specification_trash, справочники (korpus, resonatortype, temperatureprofile,
- * tu, measuremode, tch_measure_type) и нормы spc_map_table
- * (Parameter / Max / Min / Code — как в Make_Measure.load_spc_map).
+ * Контракт совпадает с готовым фронтендом SpecEditorView (web/assets):
+ *   {
+ *     id, code, name, resonatorType, korpus, freqNominalMHz, loadType,
+ *     graphF, tchType, ampUnit, itTempA, itTempB, tmBegin, tmEnd,
+ *     tbBegin, tbEnd, updatedAt, author,
+ *     params: [ {key, section, group, label, unit, enabled, min, max, temp} ]
+ *   }
  *
- * Секции редактора повторяют SpecEditor/constants.py SECTION_ORDER.
+ * params строятся из spc_map_table (Parameter_Name / Use / Max / Min / Note_mini)
+ * и значений строки specification — как Make_Measure.load_spc_map в Python:
+ * параметр «включён», если колонка-флаг Use = 1; min/max берутся из колонок
+ * Min/Max соответственно.
  */
 public final class SpecEditorService {
 
-    // ------------------------------------------------------------------
-    // Секции редактора (SECTION_ORDER из DashBoard_New)
-    // ------------------------------------------------------------------
+    private static final String SPEC_TABLE = "specification";
+
     private static final String[][] SECTION_ORDER = {
         {"main", "Основное"},
         {"nu_params", "Параметры НУ"},
@@ -61,93 +58,59 @@ public final class SpecEditorService {
         {"print", "Печать"}
     };
 
-    /**
-     * Определения параметров: ключ -> {label, section, unit, minCol, maxCol, nomCol, temp}.
-     * Покрывает основные параметры и TOLERANCE_GROUPS из constants.py.
-     */
-    private static final String[][] PARAM_DEFS = {
-        // key, label, section, unit, minCol, maxCol, nomCol, temp
-        {"f25", "Частота при НУ (F)", "nu_params", "ppm", "Fmin", "Fmax", "Fnom", "25"},
-        {"fl25", "Частота с нагрузкой (FL)", "nu_params", "ppm", "FLmin", "FLmax", "", "25"},
-        {"r25", "Динамическое сопротивление (R)", "nu_params", "Ом", "Rmin", "Rmax", "", "25"},
-        {"f_t_interval", "Частота в интервале T", "nu_params", "ppm", "Fi_Real", "Fi", "", ""},
-        {"tch_fptp", "Размах ТЧХ", "tch_params", "ppm", "FptpMin", "FptpMax", "", ""},
-        {"tch_slope", "Наклон ТЧХ (10E-8)", "tch_params", "ppm/C", "SlopeMin", "SlopeMax", "", ""},
-        {"tch_extremum", "Экстремум ТЧХ", "tch_params", "C", "Tmin", "Tmax", "", ""},
-        {"c0", "Статическая ёмкость C0", "extra", "пФ", "C0min", "C0max", "", ""},
-        {"cq", "Динамическая ёмкость Cq", "extra", "фФ", "Cqmin", "Cqmax", "", ""},
-        {"l", "Индуктивность L", "extra", "мГн", "Lmin", "Lmax", "", ""},
-        {"q", "Добротность Q", "quality", "тыс.", "Qmin", "Qmax", "", ""},
-        {"rr", "Изменение сопротивления", "quality", "Ом", "RRmin", "RRmax", "", ""},
-        {"rc_rb", "Отношение Rc/Rb", "quality", "-", "RcRbMin", "RcRbMax", "", ""},
-        {"rmax", "Макс. сопротивление", "quality", "Ом", "RmaxMin", "RmaxMax", "", ""},
-        {"sphere_radius", "Радиус сферы", "sphere", "мм", "SphereMin", "SphereMax", "", ""},
-        {"correction", "Корректировка частоты", "corrections", "ppm", "CorrMin", "CorrMax", "", ""},
-        {"dopusk_f", "Точность настройки", "tolerances", "ppm", "DopuskF", "DopuskF_P", "", ""},
-        {"dopusk_ftgk", "Точность настройки ТГК", "tolerances", "ppm", "DopuskFtgk", "", "", ""},
-        {"dopusk_r", "Сопротивление", "tolerances", "Ом", "DopuskR", "", "", ""},
-        {"dopusk_q", "Добротность", "tolerances", "тыс.", "DopuskQ", "", "", ""},
-        {"dopusk_c0", "Статическая ёмкость C0 (допуск)", "tolerances", "пФ", "DopuskC0", "", "", ""},
-        {"dopusk_cq", "Динамическая ёмкость Cq (допуск)", "tolerances", "фФ", "DopuskCq", "", "", ""},
-        {"dopusk_ft", "F(T), ppm", "tolerances", "ppm", "DopuskFT", "", "", ""},
-        {"dopusk_sr", "Нежелательные резонансы (допуск)", "tolerances", "дБ", "DopuskSR", "", "", ""},
-        {"dopusk_fi", "Частота в интервале T (допуск)", "tolerances", "ppm", "DopuskFi_Real", "DopuskFi", "", ""},
-        {"dopusk_rr", "Изменение сопротивления (допуск)", "tolerances", "Ом", "DopuskRR", "", "", ""},
-        {"dopusk_fptp", "Fptp (допуск)", "tolerances", "ppm", "DopuskFptp", "", "", ""},
-        {"dopusk_slope", "Наклон (10E-8) (допуск)", "tolerances", "ppm/C", "DopuskSlope", "", "", ""},
-        {"dopusk_t", "Экстремум, C (допуск)", "tolerances", "C", "DopuskT", "", "", ""},
-        {"dopusk_rtgk", "Сопротивление ТГК", "tolerances", "Ом", "DopuskRtgk", "", "", ""},
-        {"dopusk_rcrb", "Rc/Rb (допуск)", "tolerances", "-", "DopuskRcRb", "", "", ""},
-        {"dopusk_rmax", "Макс. сопротивление (допуск)", "tolerances", "Ом", "DopuskRmax", "", "", ""},
-        {"dopusk_c1_2c0", "Перестройка C1/2C0", "tolerances", "-", "DopuskC1_2C0", "", "", ""},
-        {"dopusk_mono", "Монотонность", "tolerances", "ppm", "Dopusk_M", "", "", ""},
-        {"spur", "Подавление нежелательных резонансов", "spur", "дБ", "SpurMin", "SpurMax", "", ""},
-        {"phase_hz10", "Фазовый шум 10 Гц", "phase", "дБн/Гц", "PhHz10Min", "PhHz10Max", "", ""},
-        {"phase_hz100", "Фазовый шум 100 Гц", "phase", "дБн/Гц", "PhHz100Min", "PhHz100Max", "", ""},
-        {"phase_hz1k", "Фазовый шум 1000 Гц", "phase", "дБн/Гц", "PhHz1kMin", "PhHz1kMax", "", ""},
-        {"phase_hz10k", "Фазовый шум 10 кГц", "phase", "дБн/Гц", "PhHz10kMin", "PhHz10kMax", "", ""},
-        {"phase_hz100k", "Фазовый шум 100 кГц", "phase", "дБн/Гц", "PhHz100kMin", "PhHz100kMax", "", ""}
+    /** Колонка-флаг (Use) -> секция редактора. */
+    private static final String[][] COLUMN_SECTION = {
+        // nu_params
+        {"Ft", "nu_params"}, {"R", "nu_params"}, {"Q", "nu_params"},
+        {"C0", "nu_params"}, {"Cq", "nu_params"}, {"L", "nu_params"},
+        {"Fmx", "nu_params"}, {"Fmn", "nu_params"}, {"Fptp", "nu_params"},
+        {"Fptp_2", "nu_params"}, {"F", "nu_params"}, {"F0FL", "nu_params"},
+        {"Fmaxm", "nu_params"}, {"Rmx", "nu_params"}, {"Rmn", "nu_params"},
+        {"Rb", "nu_params"}, {"Rc_Rb", "nu_params"}, {"C0_C1", "nu_params"},
+        {"C1_2C0", "nu_params"}, {"FtVP", "nu_params"}, {"Ftgk", "nu_params"},
+        {"Rtgk", "nu_params"},
+        // tch_params
+        {"Tmax", "tch_params"}, {"Tmin", "tch_params"}, {"TurnOver", "tch_params"},
+        {"S", "tch_params"}, {"M", "tch_params"}, {"FTx", "tch_params"},
+        {"Ft1", "tch_params"}, {"Ft2", "tch_params"}, {"Ft3", "tch_params"},
+        {"Ft4", "tch_params"}, {"RR", "tch_params"}, {"Rmax-Rmin", "tch_params"},
+        {"RR2", "tch_params"}, {"RR3", "tch_params"}, {"RR4", "tch_params"},
+        {"RR5", "tch_params"},
+        // extra
+        {"Old1", "extra"}, {"Old2", "extra"}, {"Old2n", "extra"}, {"Old3", "extra"},
+        {"Jump", "extra"}, {"JumpP", "extra"}, {"MonoT", "extra"},
+        // rt
+        {"Imax", "rt"}, {"Iust", "rt"}, {"Uust_1", "rt"}, {"Uust_2", "rt"},
+        {"Uust_3", "rt"}, {"DF_Time_1", "rt"}, {"DF_Time_2", "rt"}, {"DF_Time_3", "rt"},
+        // spur
+        {"Rsp1", "spur"}, {"Rsp2", "spur"}, {"Rsp3", "spur"},
+        {"Spur_F_1_use", "spur"}, {"Spur_F_2_use", "spur"}, {"Spur_F_3_use", "spur"},
+        // phase
+        {"Shum", "phase"}, {"Shum1", "phase"}, {"Shum2", "phase"},
+        {"Shum3", "phase"}, {"Shum4", "phase"}
     };
 
-    /** Колонки «Основного» раздела, редактируемые напрямую. */
-    private static final String[][] MAIN_FIELDS = {
-        {"Name", "Название"},
-        {"NameR", "Тип резонатора"},
-        {"Spc_Code", "Код спецификации"},
-        {"Profile", "Температурный профиль"},
-        {"String", "Установочный файл"},
-        {"Type", "Корпус"},
-        {"TypeF", "Тип F (FL)"},
-        {"LoadType", "Тип измерения"},
-        {"Loadvalue", "Значение ёмкости, pF"},
-        {"Nominal", "Номинал"},
-        {"TU", "ТУ"},
-        {"Power", "Мощность, uW"},
-        {"Tnastr", "Опорная T, C"},
-        {"Tpar", "T пара, C"},
-        {"Korpus", "Корпус"},
-        {"GraphF", "График F"},
-        {"TchType", "Тип ТЧХ"},
-        {"AmpUnit", "Единицы уровня"}
-    };
-
-    /** Справочники редактора (как combo в DashBoard_New). */
-    private static final String[][] LOOKUP_TABLES = {
-        {"korpus", "Type", "Корпуса"},
-        {"resonatortype", "Type", "Типы резонаторов"},
-        {"temperatureprofile", "Profile", "Температурные профили"},
-        {"tu", "TUName", "ТУ"},
-        {"measuremode", "Mode", "Режимы измерения"},
-        {"tch_measure_type", "Type", "Типы измерения ТЧХ"},
-        {"spc_approx_type", "Type", "Типы аппроксимации"}
+    /** Колонка-флаг (Use) -> колонка температуры (T) для отображения. */
+    private static final String[][] T_COLUMN = {
+        {"Ft", "Tnastr"}, {"R", "Tpar"}, {"Q", "Tq"}, {"C0", "Tc0"},
+        {"Cq", "Tcq"}, {"L", "Lt"}, {"S", "Tnakl"}, {"FTx", "FTxt"},
+        {"Ft1", "Ft1t"}, {"Ft2", "Ft2t"}, {"Ft3", "Ft3t"}, {"Ft4", "Ft4t"},
+        {"Rb", "RbT"}, {"C0_C1", "C0_C1_T"}, {"C1_2C0", "C1_2C0T"},
+        {"Old1", "Told1"}, {"Old2n", "Told2"}, {"Old3", "Told3"},
+        {"Shum", "ShOT"}, {"Shum1", "Sh1OT"}, {"Shum2", "Sh2OT"},
+        {"Shum3", "Sh3OT"}, {"Shum4", "Sh4OT"},
+        {"Imax", "Imax_T"}, {"Iust", "Iust_T"},
+        {"Uust_1", "Uust_1_T"}, {"Uust_2", "Uust_2_T"}, {"Uust_3", "Uust_3_T"},
+        {"DF_Time_1", "DF_Time_1_T"}, {"DF_Time_2", "DF_Time_2_T"}, {"DF_Time_3", "DF_Time_3_T"}
     };
 
     // ------------------------------------------------------------------
-    // Журнал и корзина
+    // Журнал / корзина
     // ------------------------------------------------------------------
-    public static void ensureAuxTables(Connection conn) throws SQLException {
-        Statement st = conn.createStatement();
+    public static void ensureAuxTables(Connection conn) {
+        Statement st = null;
         try {
+            st = conn.createStatement();
             st.executeUpdate("CREATE TABLE IF NOT EXISTS `specification_log` ("
                     + "`ID` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,"
                     + "`Action` VARCHAR(20) NOT NULL,"
@@ -157,8 +120,7 @@ public final class SpecEditorService {
                     + "`DateTime` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"
                     + "PRIMARY KEY (`ID`),"
                     + "KEY `idx_spec` (`SpecName`),"
-                    + "KEY `idx_dt` (`DateTime`),"
-                    + "KEY `idx_user` (`UserLogin`)"
+                    + "KEY `idx_dt` (`DateTime`)"
                     + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
             st.executeUpdate("CREATE TABLE IF NOT EXISTS `specification_trash` ("
                     + "`ID` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,"
@@ -169,23 +131,19 @@ public final class SpecEditorService {
                     + "`RestoredAt` DATETIME NULL,"
                     + "`RestoredBy` VARCHAR(255),"
                     + "PRIMARY KEY (`ID`),"
-                    + "KEY `idx_spec` (`SpecName`),"
-                    + "KEY `idx_del` (`DeletedAt`)"
+                    + "KEY `idx_spec` (`SpecName`)"
                     + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        } catch (Exception ignored) {
         } finally {
-            closeQuietly(st, conn == null ? null : null);
+            closeQuietly(st, null);
         }
     }
 
     private static void log(Connection conn, String action, String specName, String changes, String user) {
         PreparedStatement pst = null;
-        Connection c = conn;
         try {
-            if (c == null) {
-                c = Connect.getConnection("mySql");
-            }
-            ensureAuxTables(c);
-            pst = c.prepareStatement("INSERT INTO `specification_log` "
+            ensureAuxTables(conn);
+            pst = conn.prepareStatement("INSERT INTO `specification_log` "
                     + "(`Action`, `SpecName`, `Changes`, `UserLogin`) VALUES (?, ?, ?, ?)");
             pst.setString(1, truncate(action, 20));
             pst.setString(2, truncate(specName, 255));
@@ -194,124 +152,66 @@ public final class SpecEditorService {
             pst.executeUpdate();
         } catch (Exception ignored) {
         } finally {
-            closeQuietly(null, pst, (conn == null && c != null) ? c : null);
+            closeQuietly(null, pst, null);
         }
     }
 
     // ------------------------------------------------------------------
-    // Метаданные
+    // Справочные данные spc_map_table
     // ------------------------------------------------------------------
-    public static List<Map<String, Object>> sections() {
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
-        for (int i = 0; i < SECTION_ORDER.length; i++) {
-            Map<String, Object> s = new HashMap<String, Object>();
-            s.put("key", SECTION_ORDER[i][0]);
-            s.put("label", SECTION_ORDER[i][1]);
-            s.put("order", Integer.valueOf(i));
-            out.add(s);
+    private static List<Map<String, Object>> loadMapTable(Connection conn) {
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
+        if (!tableExists(conn, "spc_map_table")) {
+            return rows;
         }
-        return out;
-    }
-
-    public static List<Map<String, Object>> paramDefs() {
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
-        for (int i = 0; i < PARAM_DEFS.length; i++) {
-            Map<String, Object> p = new HashMap<String, Object>();
-            p.put("key", PARAM_DEFS[i][0]);
-            p.put("label", PARAM_DEFS[i][1]);
-            p.put("section", PARAM_DEFS[i][2]);
-            p.put("unit", PARAM_DEFS[i][3]);
-            p.put("minCol", PARAM_DEFS[i][4]);
-            p.put("maxCol", PARAM_DEFS[i][5]);
-            p.put("nomCol", PARAM_DEFS[i][6]);
-            out.add(p);
+        PreparedStatement pst = null;
+        ResultSet rs = null;
+        try {
+            pst = conn.prepareStatement("SELECT `ID`, `Parameter_Name`, `Use`, `Max`, `Min`, `Note_mini`, `Code` "
+                    + "FROM `spc_map_table` ORDER BY `ID`");
+            rs = pst.executeQuery();
+            while (rs.next()) {
+                Map<String, Object> m = new HashMap<String, Object>();
+                m.put("parameter", strOrEmpty(rs.getString("Parameter_Name")).trim());
+                m.put("use", strOrEmpty(rs.getString("Use")).trim());
+                m.put("max", strOrEmpty(rs.getString("Max")).trim());
+                m.put("min", strOrEmpty(rs.getString("Min")).trim());
+                m.put("label", strOrEmpty(rs.getString("Note_mini")).trim());
+                m.put("code", Integer.valueOf(safeIntLocal(rs, "Code", 0)));
+                rows.add(m);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            closeQuietly(rs, pst, null);
         }
-        return out;
-    }
-
-    /** Имя таблицы спецификаций: specification -> spc_main -> spc. */
-    public static String specTable(Connection conn) {
-        if (tableExists(conn, "specification")) {
-            return "specification";
-        }
-        if (tableExists(conn, "spc_main")) {
-            return "spc_main";
-        }
-        return "spc";
+        return rows;
     }
 
     // ------------------------------------------------------------------
     // Список / загрузка
     // ------------------------------------------------------------------
     public static List<Map<String, Object>> listSpecs(Connection conn, String search, int limit) throws SQLException {
-        String table = specTable(conn);
-        Set<String> cols = getTableColumns(conn, table);
-        StringBuilder sql = new StringBuilder("SELECT ID");
-        String nameCol = cols.contains("Name") ? "Name" : (cols.contains("name") ? "name" : null);
-        if (nameCol != null) {
-            sql.append(", `").append(nameCol).append("`");
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        if (!tableExists(conn, SPEC_TABLE)) {
+            return out;
         }
-        if (cols.contains("NameR")) {
-            sql.append(", NameR");
-        }
-        if (cols.contains("Type")) {
-            sql.append(", Type");
-        }
-        if (cols.contains("Spc_Code")) {
-            sql.append(", Spc_Code");
-        }
-        if (cols.contains("LoadType")) {
-            sql.append(", LoadType");
-        }
-        if (cols.contains("TU")) {
-            sql.append(", TU");
-        }
-        if (cols.contains("Nominal")) {
-            sql.append(", Nominal");
-        }
-        sql.append(" FROM `").append(table).append("`");
+        List<Map<String, Object>> mapTable = loadMapTable(conn);
+        StringBuilder sql = new StringBuilder("SELECT * FROM `").append(SPEC_TABLE).append("`");
         List<Object> params = new ArrayList<Object>();
-        if (search != null && search.trim().length() > 0 && nameCol != null) {
-            sql.append(" WHERE `").append(nameCol).append("` LIKE ?");
+        if (search != null && search.trim().length() > 0) {
+            sql.append(" WHERE `Name` LIKE ?");
             params.add("%" + search.trim() + "%");
         }
-        sql.append(" ORDER BY ID DESC LIMIT ?");
-        params.add(Integer.valueOf(limit));
+        sql.append(" ORDER BY `Name` LIMIT ?");
+        params.add(Integer.valueOf(Math.max(1, limit)));
 
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
         PreparedStatement pst = conn.prepareStatement(sql.toString());
         ResultSet rs = null;
         try {
-            for (int i = 0; i < params.size(); i++) {
-                Object p = params.get(i);
-                if (p instanceof Integer) {
-                    pst.setInt(i + 1, ((Integer) p).intValue());
-                } else {
-                    pst.setString(i + 1, String.valueOf(p));
-                }
-            }
+            bindSimple(pst, params);
             rs = pst.executeQuery();
             while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<String, Object>();
-                row.put("id", Integer.valueOf(safeInt(rs, "ID", 0)));
-                String nm = nameCol != null ? safeStr(rs, nameCol) : "";
-                row.put("code", firstNonEmpty(safeStr(rs, "Spc_Code"), nm));
-                row.put("name", nm);
-                if (cols.contains("NameR")) {
-                    row.put("resonatorType", safeStr(rs, "NameR"));
-                } else if (cols.contains("Type")) {
-                    row.put("resonatorType", safeStr(rs, "Type"));
-                }
-                if (cols.contains("LoadType")) {
-                    row.put("loadType", safeStr(rs, "LoadType"));
-                }
-                if (cols.contains("TU")) {
-                    row.put("tu", safeStr(rs, "TU"));
-                }
-                if (cols.contains("Nominal")) {
-                    row.put("nominal", safeStr(rs, "Nominal"));
-                }
-                out.add(row);
+                out.add(buildDto(rs, mapTable));
             }
         } finally {
             closeQuietly(rs, pst, null);
@@ -319,11 +219,12 @@ public final class SpecEditorService {
         return out;
     }
 
-    /** Полная спецификация: все колонки строки + params[] + norms[]. */
     public static Map<String, Object> loadSpec(Connection conn, int id) throws SQLException {
-        String table = specTable(conn);
-        Map<String, String> types = getColumnTypes(conn, table);
-        PreparedStatement pst = conn.prepareStatement("SELECT * FROM `" + table + "` WHERE ID = ?");
+        if (!tableExists(conn, SPEC_TABLE)) {
+            return null;
+        }
+        List<Map<String, Object>> mapTable = loadMapTable(conn);
+        PreparedStatement pst = conn.prepareStatement("SELECT * FROM `" + SPEC_TABLE + "` WHERE `ID` = ?");
         ResultSet rs = null;
         try {
             pst.setInt(1, id);
@@ -331,161 +232,88 @@ public final class SpecEditorService {
             if (!rs.next()) {
                 return null;
             }
-            return buildFullSpec(conn, rs, types);
+            return buildDto(rs, mapTable);
         } finally {
             closeQuietly(rs, pst, null);
         }
     }
 
-    public static Map<String, Object> loadSpecByName(Connection conn, String name) throws SQLException {
-        String table = specTable(conn);
-        Set<String> cols = getTableColumns(conn, table);
-        String nameCol = cols.contains("Name") ? "Name" : "name";
-        Map<String, String> types = getColumnTypes(conn, table);
-        PreparedStatement pst = conn.prepareStatement("SELECT * FROM `" + table + "` WHERE `" + nameCol + "` = ? LIMIT 1");
-        ResultSet rs = null;
-        try {
-            pst.setString(1, name);
-            rs = pst.executeQuery();
-            if (!rs.next()) {
-                return null;
-            }
-            return buildFullSpec(conn, rs, types);
-        } finally {
-            closeQuietly(rs, pst, null);
-        }
-    }
+    private static Map<String, Object> buildDto(ResultSet rs, List<Map<String, Object>> mapTable) throws SQLException {
+        Map<String, Object> dto = new LinkedHashMap<String, Object>();
+        String name = safeStr(rs, "Name");
+        dto.put("id", Integer.valueOf(safeIntLocal(rs, "ID", 0)));
+        dto.put("code", name);
+        dto.put("name", name);
+        dto.put("resonatorType", nullToEmpty(safeStr(rs, "NameR")));
+        dto.put("korpus", nullToEmpty(safeStr(rs, "Type")));
+        dto.put("freqNominalMHz", toNumObj(getVal(rs, "Nominal")));
+        dto.put("loadType", nullToEmpty(safeStr(rs, "LoadType")));
+        dto.put("graphF", firstNonEmpty(safeStr(rs, "GraphF"), "FS+FL"));
+        dto.put("tchType", nullToEmpty(safeStr(rs, "TCHType")));
+        dto.put("ampUnit", "");
+        dto.put("itTempA", toIntObj(getVal(rs, "IT_Temp_A")));
+        dto.put("itTempB", toIntObj(getVal(rs, "IT_Temp_B")));
+        dto.put("tmBegin", toIntObj(getVal(rs, "TmBegin")));
+        dto.put("tmEnd", toIntObj(getVal(rs, "TmEnd")));
+        dto.put("tbBegin", toIntObj(getVal(rs, "TbBegin")));
+        dto.put("tbEnd", toIntObj(getVal(rs, "TbEnd")));
+        dto.put("updatedAt", nullToEmpty(safeStr(rs, "Solve_Date")));
+        dto.put("author", "");
 
-    private static Map<String, Object> buildFullSpec(Connection conn, ResultSet rs, Map<String, String> types) throws SQLException {
-        Map<String, Object> spec = PortalUtil.rowToMap(rs);
-        Set<String> cols = types.keySet();
-        spec.put("id", Integer.valueOf(safeInt(rs, "ID", 0)));
-        spec.put("code", firstNonEmpty(safeStr(rs, "Spc_Code"), safeStr(rs, "Name")));
-        spec.put("name", safeStr(rs, "Name"));
-        spec.put("resonatorType", firstNonEmpty(safeStr(rs, "NameR"), safeStr(rs, "Type")));
-        spec.put("loadType", safeStr(rs, "LoadType"));
-
-        // params[] — по определениям, только колонки, реально существующие в таблице
-        List<Map<String, Object>> params = new ArrayList<Map<String, Object>>();
-        for (int i = 0; i < PARAM_DEFS.length; i++) {
-            String[] d = PARAM_DEFS[i];
-            String minCol = d[4].length() > 0 ? d[4] : null;
-            String maxCol = d[5].length() > 0 ? d[5] : null;
-            boolean hasMin = minCol != null && cols.contains(minCol);
-            boolean hasMax = maxCol != null && cols.contains(maxCol);
-            if (!hasMin && !hasMax) {
+        List<Map<String, Object>> paramsOut = new ArrayList<Map<String, Object>>();
+        for (int i = 0; i < mapTable.size(); i++) {
+            Map<String, Object> m = mapTable.get(i);
+            String param = strOrEmpty(m.get("parameter"));
+            String useCol = strOrEmpty(m.get("use"));
+            if (param.length() == 0 || useCol.length() == 0) {
                 continue;
             }
-            Map<String, Object> p = new HashMap<String, Object>();
-            p.put("key", d[0]);
-            p.put("label", d[1]);
-            p.put("section", d[2]);
-            p.put("unit", d[3]);
-            p.put("enabled", Boolean.TRUE);
-            p.put("min", hasMin ? optDouble(rs, minCol, null) : null);
-            p.put("max", hasMax ? optDouble(rs, maxCol, null) : null);
-            params.add(p);
-        }
-        spec.put("params", params);
+            // Строки со служебным Use='1' (без имени колонки) пропускаем.
+            boolean flag = isFlagSet(getVal(rs, useCol));
+            String minCol = strOrEmpty(m.get("min"));
+            String maxCol = strOrEmpty(m.get("max"));
+            String tCol = tColumnFor(useCol);
 
-        // main[] — редактируемые поля основного раздела
-        List<Map<String, Object>> mainFields = new ArrayList<Map<String, Object>>();
-        for (int i = 0; i < MAIN_FIELDS.length; i++) {
-            String col = MAIN_FIELDS[i][0];
-            if (!cols.contains(col)) {
-                continue;
-            }
-            Map<String, Object> f = new HashMap<String, Object>();
-            f.put("column", col);
-            f.put("label", MAIN_FIELDS[i][1]);
-            Object v = rs.getObject(col);
-            f.put("value", v == null ? "" : String.valueOf(v));
-            f.put("type", types.containsKey(col) ? types.get(col) : "varchar");
-            mainFields.add(f);
+            Map<String, Object> p = new LinkedHashMap<String, Object>();
+            p.put("key", param);
+            p.put("section", sectionFor(useCol));
+            p.put("group", sectionLabel(sectionFor(useCol)));
+            String lbl = strOrEmpty(m.get("label"));
+            p.put("label", lbl.length() > 0 ? lbl : param);
+            p.put("unit", "");
+            p.put("enabled", Boolean.valueOf(flag));
+            p.put("min", minCol.length() > 0 ? toNumObj(getVal(rs, minCol)) : null);
+            p.put("max", maxCol.length() > 0 ? toNumObj(getVal(rs, maxCol)) : null);
+            p.put("temp", tCol.length() > 0 ? toNumObj(getVal(rs, tCol)) : null);
+            paramsOut.add(p);
         }
-        spec.put("mainFields", mainFields);
-        return spec;
+        dto.put("params", paramsOut);
+        return dto;
     }
 
     // ------------------------------------------------------------------
-    // Сохранение
+    // Сохранение / создание
     // ------------------------------------------------------------------
-    /** Сохраняет спецификацию: динамически строит UPDATE по существующим колонкам. */
     public static Map<String, Object> saveSpec(Connection conn, int id, Map<String, Object> body, String user) throws SQLException {
-        String table = specTable(conn);
-        Map<String, String> types = getColumnTypes(conn, table);
-        Set<String> cols = types.keySet();
-
+        Map<String, String> types = getColumnTypes(conn, SPEC_TABLE);
         Map<String, Object> updates = new LinkedHashMap<String, Object>();
         List<String> changeDesc = new ArrayList<String>();
 
-        // 1. Params[] -> min/max/nom колонки
-        if (body.get("params") instanceof List) {
-            List<?> params = (List<?>) body.get("params");
-            for (Object o : params) {
-                if (!(o instanceof Map)) {
-                    continue;
-                }
-                Map<?, ?> p = (Map<?, ?>) o;
-                String key = strOrEmpty(p.get("key"));
-                for (int i = 0; i < PARAM_DEFS.length; i++) {
-                    String[] d = PARAM_DEFS[i];
-                    if (!d[0].equals(key)) {
-                        continue;
-                    }
-                    applyBound(cols, updates, changeDesc, key, d[4], p.get("min"), types);
-                    applyBound(cols, updates, changeDesc, key, d[5], p.get("max"), types);
-                    if (d[6].length() > 0 && cols.contains(d[6]) && p.get("nominal") != null) {
-                        updates.put(d[6], PortalUtil.coerceValue(types.get(d[6]), p.get("nominal")));
-                        changeDesc.add(d[6] + "=" + p.get("nominal"));
-                    }
-                }
-            }
-        }
+        collectUpdates(conn, body, types, updates, changeDesc);
 
-        // 2. MainFields[] -> прямые значения колонок
-        if (body.get("mainFields") instanceof List) {
-            List<?> fields = (List<?>) body.get("mainFields");
-            for (Object o : fields) {
-                if (!(o instanceof Map)) {
-                    continue;
-                }
-                Map<?, ?> f = (Map<?, ?>) o;
-                String col = strOrEmpty(f.get("column"));
-                if (col.length() == 0 || "ID".equalsIgnoreCase(col) || !cols.contains(col)) {
-                    continue;
-                }
-                updates.put(col, PortalUtil.coerceValue(types.get(col), f.get("value")));
-                changeDesc.add(col + "=" + truncate(strOrEmpty(f.get("value")), 100));
-            }
-        }
-
-        // 3. Прямые поля тела (code -> Name и т.п.)
-        applyMainField(cols, updates, changeDesc, "code", "Name", body, types);
-        applyMainField(cols, updates, changeDesc, "name", "Name", body, types);
-        applyMainField(cols, updates, changeDesc, "resonatorType", cols.contains("NameR") ? "NameR" : "Type", body, types);
-        applyMainField(cols, updates, changeDesc, "loadType", "LoadType", body, types);
-        applyMainField(cols, updates, changeDesc, "korpus", "Korpus", body, types);
-        applyMainField(cols, updates, changeDesc, "tu", "TU", body, types);
-        applyMainField(cols, updates, changeDesc, "profile", "Profile", body, types);
-
-        // Валидация min <= max
-        String validationError = validateBounds(body);
-        if (validationError != null) {
-            Map<String, Object> err = new HashMap<String, Object>();
-            err.put("error", validationError);
-            return err;
+        String newName = firstNonEmpty(strOrEmpty(body.get("code")), strOrEmpty(body.get("name")));
+        if (newName.length() > 0 && types.containsKey("Name")) {
+            updates.put("Name", newName);
+            changeDesc.add("Name=" + truncate(newName, 100));
         }
 
         if (updates.isEmpty()) {
-            Map<String, Object> res = new HashMap<String, Object>();
-            res.put("id", Integer.valueOf(id));
-            res.put("updated", Integer.valueOf(0));
-            res.put("message", "Нет изменяемых полей для текущей схемы таблицы");
-            return res;
+            Map<String, Object> e = new HashMap<String, Object>();
+            e.put("error", "Нет полей для сохранения");
+            return e;
         }
 
-        StringBuilder sql = new StringBuilder("UPDATE `").append(table).append("` SET ");
+        StringBuilder sql = new StringBuilder("UPDATE `").append(SPEC_TABLE).append("` SET ");
         List<Object> values = new ArrayList<Object>();
         int idx = 0;
         for (Map.Entry<String, Object> e : updates.entrySet()) {
@@ -495,137 +323,51 @@ public final class SpecEditorService {
             sql.append("`").append(e.getKey()).append("` = ?");
             values.add(e.getValue());
         }
-        sql.append(" WHERE ID = ?");
+        sql.append(" WHERE `ID` = ?");
         values.add(Integer.valueOf(id));
 
         PreparedStatement pst = conn.prepareStatement(sql.toString());
         try {
-            for (int i = 0; i < values.size(); i++) {
-                Object v = values.get(i);
-                if (v instanceof Integer) {
-                    pst.setInt(i + 1, ((Integer) v).intValue());
-                } else if (v instanceof Double) {
-                    pst.setDouble(i + 1, ((Double) v).doubleValue());
-                } else if (v == null) {
-                    pst.setNull(i + 1, java.sql.Types.VARCHAR);
-                } else {
-                    pst.setString(i + 1, String.valueOf(v));
-                }
-            }
-            int n = pst.executeUpdate();
-            String specName = firstNonEmpty(strOrEmpty(body.get("name")), strOrEmpty(body.get("code")), "ID=" + id);
-            log(conn, "UPDATE", specName, truncate(join(changeDesc, "; "), 60000), user);
-            Map<String, Object> res = new HashMap<String, Object>();
-            res.put("id", Integer.valueOf(id));
-            res.put("updated", Integer.valueOf(n));
-            res.put("columnsChanged", Integer.valueOf(updates.size()));
-            res.put("updatedAt", new SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date()));
-            res.put("author", user);
-            return res;
+            bindParams(pst, values);
+            pst.executeUpdate();
         } finally {
             closeQuietly(null, pst, null);
         }
+        log(conn, "UPDATE", firstNonEmpty(newName, "ID=" + id), joinLines(changeDesc), user);
+        return loadSpec(conn, id);
     }
 
-    private static void applyBound(Set<String> cols, Map<String, Object> updates, List<String> desc,
-            String key, String col, Object value, Map<String, String> types) {
-        if (col == null || col.length() == 0 || !cols.contains(col)) {
-            return;
-        }
-        updates.put(col, PortalUtil.coerceValue(types.get(col), value));
-        desc.add(col + "=" + truncate(strOrEmpty(value), 100));
-    }
+    public static Map<String, Object> createSpec(Connection conn, Map<String, Object> body, String user) throws SQLException {
+        Map<String, String> types = getColumnTypes(conn, SPEC_TABLE);
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        List<String> dummy = new ArrayList<String>();
+        collectUpdates(conn, body, types, data, dummy);
 
-    private static void applyMainField(Set<String> cols, Map<String, Object> updates, List<String> desc,
-            String bodyKey, String col, Map<String, Object> body, Map<String, String> types) {
-        if (!cols.contains(col) || !body.containsKey(bodyKey)) {
-            return;
-        }
-        Object v = body.get(bodyKey);
-        if (v == null) {
-            return;
-        }
-        updates.put(col, PortalUtil.coerceValue(types.get(col), v));
-        desc.add(col + "=" + truncate(strOrEmpty(v), 100));
-    }
-
-    /** Чистая функция: проверка min<=max у params — для тестов и API. */
-    public static String validateBounds(Map<String, Object> body) {
-        if (body == null || !(body.get("params") instanceof List)) {
-            return null;
-        }
-        List<?> params = (List<?>) body.get("params");
-        for (Object o : params) {
-            if (!(o instanceof Map)) {
-                continue;
-            }
-            Map<?, ?> p = (Map<?, ?>) o;
-            Object enabled = p.get("enabled");
-            if (enabled != null && !Boolean.parseBoolean(String.valueOf(enabled))) {
-                continue;
-            }
-            if (p.get("min") == null || p.get("max") == null) {
-                continue;
-            }
-            double min = objDouble(p.get("min"), Double.NaN);
-            double max = objDouble(p.get("max"), Double.NaN);
-            if (Double.isNaN(min) || Double.isNaN(max)) {
-                continue;
-            }
-            if (min > max) {
-                String label = strOrEmpty(p.get("label"));
-                return "Ошибка в «" + (label.length() > 0 ? label : strOrEmpty(p.get("key"))) + "»: min ("
-                        + min + ") больше max (" + max + ")";
-            }
-        }
-        return null;
-    }
-
-    // ------------------------------------------------------------------
-    // Создание / удаление / корзина
-    // ------------------------------------------------------------------
-    /** Создаёт новую спецификацию (минимум: Name). Возвращает ID. */
-    public static int createSpec(Connection conn, Map<String, Object> body, String user) throws SQLException {
-        String table = specTable(conn);
-        Map<String, String> types = getColumnTypes(conn, table);
-        String name = firstNonEmpty(strOrEmpty(body.get("name")), strOrEmpty(body.get("code")));
+        String name = firstNonEmpty(strOrEmpty(body.get("code")), strOrEmpty(body.get("name")));
         if (name.length() == 0) {
             throw new SQLException("Название спецификации обязательно");
         }
-        // Проверка уникальности
-        PreparedStatement chk = conn.prepareStatement("SELECT ID FROM `" + table + "` WHERE `Name` = ? LIMIT 1");
-        chk.setString(1, name);
-        ResultSet chkRs = chk.executeQuery();
-        boolean dup = chkRs.next();
-        closeQuietly(chkRs, chk, null);
-        if (dup) {
-            throw new SQLException("Спецификация с названием '" + name + "' уже существует");
+        if (types.containsKey("Name")) {
+            data.put("Name", name);
         }
 
-        Map<String, Object> updates = new LinkedHashMap<String, Object>();
-        if (types.containsKey("Name")) {
-            updates.put("Name", name);
-        }
-        if (types.containsKey("Spc_Code") && body.get("code") != null) {
-            updates.put("Spc_Code", strOrEmpty(body.get("code")));
-        }
-        if (types.containsKey("NameR") && body.get("resonatorType") != null) {
-            updates.put("NameR", strOrEmpty(body.get("resonatorType")));
-        }
-        if (types.containsKey("LoadType") && body.get("loadType") != null) {
-            updates.put("LoadType", strOrEmpty(body.get("loadType")));
-        }
-        if (types.containsKey("Author")) {
-            updates.put("Author", truncate(user, 100));
-        }
-        if (types.containsKey("Date")) {
-            updates.put("Date", new SimpleDateFormat("yyyy-MM-dd").format(new Date()));
+        // уникальность
+        PreparedStatement chk = conn.prepareStatement("SELECT `ID` FROM `" + SPEC_TABLE + "` WHERE `Name` = ? LIMIT 1");
+        ResultSet chkRs = null;
+        try {
+            chk.setString(1, name);
+            chkRs = chk.executeQuery();
+            if (chkRs.next()) {
+                throw new SQLException("Спецификация с названием '" + name + "' уже существует");
+            }
+        } finally {
+            closeQuietly(chkRs, chk, null);
         }
 
         StringBuilder colsSql = new StringBuilder();
         StringBuilder qs = new StringBuilder();
         List<Object> values = new ArrayList<Object>();
-        for (Map.Entry<String, Object> e : updates.entrySet()) {
+        for (Map.Entry<String, Object> e : data.entrySet()) {
             if (colsSql.length() > 0) {
                 colsSql.append(", ");
                 qs.append(", ");
@@ -634,42 +376,127 @@ public final class SpecEditorService {
             qs.append("?");
             values.add(e.getValue());
         }
-        PreparedStatement pst = conn.prepareStatement("INSERT INTO `" + table + "` (" + colsSql + ") VALUES (" + qs + ")");
+        PreparedStatement pst = conn.prepareStatement(
+                "INSERT INTO `" + SPEC_TABLE + "` (" + colsSql + ") VALUES (" + qs + ")",
+                Statement.RETURN_GENERATED_KEYS);
         ResultSet keys = null;
+        int newId = 0;
         try {
-            for (int i = 0; i < values.size(); i++) {
-                Object v = values.get(i);
-                if (v instanceof Integer) {
-                    pst.setInt(i + 1, ((Integer) v).intValue());
-                } else if (v instanceof Double) {
-                    pst.setDouble(i + 1, ((Double) v).doubleValue());
-                } else {
-                    pst.setString(i + 1, String.valueOf(v));
-                }
-            }
+            bindParams(pst, values);
             pst.executeUpdate();
-            int newId = 0;
             keys = pst.getGeneratedKeys();
             if (keys != null && keys.next()) {
                 newId = keys.getInt(1);
             }
-            log(conn, "CREATE", name, "Создана спецификация", user);
-            return newId;
         } finally {
             closeQuietly(keys, pst, null);
         }
+        log(conn, "CREATE", name, "Создана спецификация", user);
+        return loadSpec(conn, newId);
     }
 
-    /** Удаляет спецификацию -> корзина specification_trash (полная копия строки JSON). */
+    /** Собирает карту "колонка -> значение" из DTO-тела запроса. */
+    private static void collectUpdates(Connection conn, Map<String, Object> body, Map<String, String> types,
+            Map<String, Object> out, List<String> changeDesc) {
+        putMain(out, types, "NameR", body.get("resonatorType"), changeDesc);
+        putMain(out, types, "Type", body.get("korpus"), changeDesc);
+        putMain(out, types, "Nominal", body.get("freqNominalMHz"), changeDesc);
+        putMain(out, types, "LoadType", body.get("loadType"), changeDesc);
+        putMain(out, types, "GraphF", body.get("graphF"), changeDesc);
+        putMain(out, types, "TCHType", body.get("tchType"), changeDesc);
+        putMain(out, types, "IT_Temp_A", body.get("itTempA"), changeDesc);
+        putMain(out, types, "IT_Temp_B", body.get("itTempB"), changeDesc);
+        putMain(out, types, "TmBegin", body.get("tmBegin"), changeDesc);
+        putMain(out, types, "TmEnd", body.get("tmEnd"), changeDesc);
+        putMain(out, types, "TbBegin", body.get("tbBegin"), changeDesc);
+        putMain(out, types, "TbEnd", body.get("tbEnd"), changeDesc);
+
+        Object paramsObj = body.get("params");
+        if (!(paramsObj instanceof List)) {
+            return;
+        }
+        // карта: parameter -> строка spc_map_table
+        List<Map<String, Object>> mapTable = loadMapTable(conn);
+        Map<String, Map<String, Object>> byParam = new HashMap<String, Map<String, Object>>();
+        for (int i = 0; i < mapTable.size(); i++) {
+            Map<String, Object> m = mapTable.get(i);
+            byParam.put(strOrEmpty(m.get("parameter")), m);
+        }
+
+        List<?> list = (List<?>) paramsObj;
+        for (int i = 0; i < list.size(); i++) {
+            if (!(list.get(i) instanceof Map)) {
+                continue;
+            }
+            Map<?, ?> p = (Map<?, ?>) list.get(i);
+            String key = strOrEmpty(p.get("key"));
+            Map<String, Object> m = byParam.get(key);
+            if (m == null) {
+                continue;
+            }
+            String useCol = strOrEmpty(m.get("use"));
+            String minCol = strOrEmpty(m.get("min"));
+            String maxCol = strOrEmpty(m.get("max"));
+
+            // enabled -> колонка-флаг = 1/0
+            if (useCol.length() > 0 && types.containsKey(useCol)) {
+                boolean enabled = asBool(p.get("enabled"));
+                out.put(useCol, Integer.valueOf(enabled ? 1 : 0));
+            }
+            // min -> колонка Min
+            if (minCol.length() > 0 && types.containsKey(minCol) && p.containsKey("min")) {
+                Object v = normalizeNum(p.get("min"));
+                out.put(minCol, PortalUtil.coerceValue(types.get(minCol), v == null ? "no" : v));
+            }
+            // max -> колонка Max
+            if (maxCol.length() > 0 && types.containsKey(maxCol) && p.containsKey("max")) {
+                Object v = normalizeNum(p.get("max"));
+                out.put(maxCol, PortalUtil.coerceValue(types.get(maxCol), v == null ? "no" : v));
+            }
+            // temp -> колонка T (если редактор прислал)
+            String tCol = tColumnFor(useCol);
+            if (tCol.length() > 0 && types.containsKey(tCol) && p.containsKey("temp")) {
+                Object v = normalizeNum(p.get("temp"));
+                if (v != null) {
+                    out.put(tCol, PortalUtil.coerceValue(types.get(tCol), v));
+                }
+            }
+        }
+    }
+
+    private static void putMain(Map<String, Object> out, Map<String, String> types, String col,
+            Object value, List<String> changeDesc) {
+        if (!types.containsKey(col) || value == null) {
+            return;
+        }
+        Object v = normalizeNum(value);
+        out.put(col, PortalUtil.coerceValue(types.get(col), v));
+        changeDesc.add(col + "=" + truncate(strOrEmpty(v), 100));
+    }
+
+    // ------------------------------------------------------------------
+    // Удаление -> корзина
+    // ------------------------------------------------------------------
     public static Map<String, Object> deleteSpec(Connection conn, int id, String user) throws SQLException {
-        String table = specTable(conn);
+        ensureAuxTables(conn);
         Map<String, Object> full = loadSpec(conn, id);
         if (full == null) {
             throw new SQLException("Спецификация ID=" + id + " не найдена");
         }
         String name = strOrEmpty(full.get("name"));
-        String json = JsonUtil.toJson(full);
 
+        PreparedStatement sel = conn.prepareStatement("SELECT * FROM `" + SPEC_TABLE + "` WHERE `ID` = ?");
+        ResultSet rs = null;
+        String json = "{}";
+        try {
+            sel.setInt(1, id);
+            rs = sel.executeQuery();
+            if (rs.next()) {
+                json = servlets.api.JsonUtil.toJson(PortalUtil.rowToMap(rs));
+            }
+        } finally {
+            closeQuietly(rs, sel, null);
+        }
         PreparedStatement ins = conn.prepareStatement("INSERT INTO `specification_trash` "
                 + "(`SpecName`, `OriginalData`, `DeletedBy`) VALUES (?, ?, ?)");
         try {
@@ -680,7 +507,7 @@ public final class SpecEditorService {
         } finally {
             closeQuietly(null, ins, null);
         }
-        PreparedStatement del = conn.prepareStatement("DELETE FROM `" + table + "` WHERE ID = ?");
+        PreparedStatement del = conn.prepareStatement("DELETE FROM `" + SPEC_TABLE + "` WHERE `ID` = ?");
         try {
             del.setInt(1, id);
             del.executeUpdate();
@@ -694,255 +521,263 @@ public final class SpecEditorService {
         return res;
     }
 
-    /** Восстановление из корзины: вставляет сохранённую копию строки. */
-    public static Map<String, Object> restoreSpec(Connection conn, long trashId, String user) throws SQLException {
-        PreparedStatement sel = conn.prepareStatement(
-                "SELECT ID, SpecName, OriginalData, RestoredAt FROM specification_trash WHERE ID = ?");
-        sel.setLong(1, trashId);
-        ResultSet rs = sel.executeQuery();
-        String json = null;
-        String name = null;
-        try {
-            if (!rs.next()) {
-                throw new SQLException("Запись корзины не найдена");
-            }
-            json = rs.getString("OriginalData");
-            name = rs.getString("SpecName");
-            if (rs.getTimestamp("RestoredAt") != null) {
-                throw new SQLException("Спецификация уже восстановлена");
-            }
-        } finally {
-            closeQuietly(rs, sel, null);
+    // ------------------------------------------------------------------
+    // Нормы для PSI-аналитики: [{parameter,max,min,code}] (только включённые)
+    // ------------------------------------------------------------------
+    public static List<Map<String, Object>> normsFor(Connection conn, int id) throws SQLException {
+        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
+        Map<String, Object> dto = loadSpec(conn, id);
+        if (dto == null || !(dto.get("params") instanceof List)) {
+            return out;
         }
-        Map<String, Object> row = JsonUtil.parseJsonObject(json);
-        String table = specTable(conn);
-        Map<String, String> types = getColumnTypes(conn, table);
-        StringBuilder colsSql = new StringBuilder();
-        StringBuilder qs = new StringBuilder();
-        List<Object> values = new ArrayList<Object>();
-        for (Map.Entry<String, Object> e : row.entrySet()) {
-            String col = e.getKey();
-            if ("ID".equalsIgnoreCase(col) || "params".equals(col) || "mainFields".equals(col)
-                    || "code".equals(col) || "resonatorType".equals(col) || "loadType".equals(col)) {
+        List<?> params = (List<?>) dto.get("params");
+        for (int i = 0; i < params.size(); i++) {
+            Map<?, ?> p = (Map<?, ?>) params.get(i);
+            if (!asBool(p.get("enabled"))) {
                 continue;
             }
-            if (!types.containsKey(col)) {
-                continue;
-            }
-            if (colsSql.length() > 0) {
-                colsSql.append(", ");
-                qs.append(", ");
-            }
-            colsSql.append("`").append(col).append("`");
-            qs.append("?");
-            values.add(e.getValue() == null ? null : PortalUtil.coerceValue(types.get(col), e.getValue()));
-        }
-        if (colsSql.length() == 0) {
-            throw new SQLException("Нечего восстанавливать: копия не содержит известных колонок");
-        }
-        PreparedStatement pst = conn.prepareStatement("INSERT INTO `" + table + "` (" + colsSql + ") VALUES (" + qs + ")");
-        try {
-            for (int i = 0; i < values.size(); i++) {
-                Object v = values.get(i);
-                if (v instanceof Integer) {
-                    pst.setInt(i + 1, ((Integer) v).intValue());
-                } else if (v instanceof Double) {
-                    pst.setDouble(i + 1, ((Double) v).doubleValue());
-                } else if (v == null) {
-                    pst.setNull(i + 1, java.sql.Types.VARCHAR);
-                } else {
-                    pst.setString(i + 1, String.valueOf(v));
-                }
-            }
-            pst.executeUpdate();
-        } finally {
-            closeQuietly(null, pst, null);
-        }
-        PreparedStatement upd = conn.prepareStatement(
-                "UPDATE specification_trash SET RestoredAt = CURRENT_TIMESTAMP, RestoredBy = ? WHERE ID = ?");
-        try {
-            upd.setString(1, truncate(user, 255));
-            upd.setLong(2, trashId);
-            upd.executeUpdate();
-        } finally {
-            closeQuietly(null, upd, null);
-        }
-        log(conn, "RESTORE", name == null ? "?" : name, "Восстановлена из корзины (trash ID=" + trashId + ")", user);
-        Map<String, Object> res = new HashMap<String, Object>();
-        res.put("restored", Boolean.TRUE);
-        res.put("name", name);
-        return res;
-    }
-
-    // ------------------------------------------------------------------
-    // Журнал / корзина — списки
-    // ------------------------------------------------------------------
-    public static List<Map<String, Object>> specLog(Connection conn, String specName, int limit) throws SQLException {
-        ensureAuxTables(conn);
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
-        StringBuilder sql = new StringBuilder("SELECT * FROM specification_log");
-        List<Object> params = new ArrayList<Object>();
-        if (specName != null && specName.trim().length() > 0) {
-            sql.append(" WHERE SpecName = ?");
-            params.add(specName.trim());
-        }
-        sql.append(" ORDER BY ID DESC LIMIT ?");
-        params.add(Integer.valueOf(Math.max(1, limit)));
-        PreparedStatement pst = conn.prepareStatement(sql.toString());
-        ResultSet rs = null;
-        try {
-            for (int i = 0; i < params.size(); i++) {
-                Object p = params.get(i);
-                if (p instanceof Integer) {
-                    pst.setInt(i + 1, ((Integer) p).intValue());
-                } else {
-                    pst.setString(i + 1, String.valueOf(p));
-                }
-            }
-            rs = pst.executeQuery();
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<String, Object>();
-                row.put("id", Long.valueOf(rs.getLong("ID")));
-                row.put("action", safeStr(rs, "Action"));
-                row.put("specName", safeStr(rs, "SpecName"));
-                row.put("changes", safeStr(rs, "Changes"));
-                row.put("user", safeStr(rs, "UserLogin"));
-                row.put("dateTime", String.valueOf(rs.getTimestamp("DateTime")));
-                out.add(row);
-            }
-        } finally {
-            closeQuietly(rs, pst, null);
-        }
-        return out;
-    }
-
-    public static List<Map<String, Object>> trashList(Connection conn, int limit) throws SQLException {
-        ensureAuxTables(conn);
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
-        PreparedStatement pst = conn.prepareStatement(
-                "SELECT ID, SpecName, DeletedBy, DeletedAt, RestoredAt, RestoredBy, LENGTH(OriginalData) AS DataSize "
-                + "FROM specification_trash ORDER BY ID DESC LIMIT ?");
-        pst.setInt(1, Math.max(1, limit));
-        ResultSet rs = null;
-        try {
-            rs = pst.executeQuery();
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<String, Object>();
-                row.put("id", Long.valueOf(rs.getLong("ID")));
-                row.put("specName", safeStr(rs, "SpecName"));
-                row.put("deletedBy", safeStr(rs, "DeletedBy"));
-                row.put("deletedAt", String.valueOf(rs.getTimestamp("DeletedAt")));
-                Object restored = rs.getTimestamp("RestoredAt");
-                row.put("restoredAt", restored == null ? null : String.valueOf(restored));
-                row.put("restoredBy", safeStr(rs, "RestoredBy"));
-                row.put("dataSize", Integer.valueOf(safeInt(rs, "DataSize", 0)));
-                out.add(row);
-            }
-        } finally {
-            closeQuietly(rs, pst, null);
+            Map<String, Object> n = new LinkedHashMap<String, Object>();
+            n.put("parameter", strOrEmpty(p.get("key")));
+            n.put("min", p.get("min"));
+            n.put("max", p.get("max"));
+            n.put("code", "");
+            out.add(n);
         }
         return out;
     }
 
     // ------------------------------------------------------------------
-    // Нормы (spc_map_table) и справочники
+    // Справочники
     // ------------------------------------------------------------------
-    /** Нормы спецификации: spc_map_table (Parameter/Max/Min/Code) или построение из строки. */
-    public static List<Map<String, Object>> spcMap(Connection conn, String specName) throws SQLException {
-        List<Map<String, Object>> out = new ArrayList<Map<String, Object>>();
-        if (tableExists(conn, "spc_map_table")) {
-            PreparedStatement pst = conn.prepareStatement("SELECT * FROM spc_map_table ORDER BY ID");
-            ResultSet rs = null;
-            try {
-                rs = pst.executeQuery();
-                while (rs.next()) {
-                    Map<String, Object> row = new LinkedHashMap<String, Object>();
-                    row.put("parameter", safeStr(rs, "Parameter"));
-                    row.put("max", optDouble(rs, "Max", null));
-                    row.put("min", optDouble(rs, "Min", null));
-                    row.put("code", safeStr(rs, "Code"));
-                    out.add(row);
-                }
-            } finally {
-                closeQuietly(rs, pst, null);
-            }
-        }
-        if (out.isEmpty() && specName != null && specName.trim().length() > 0) {
-            Map<String, Object> spec = loadSpecByName(conn, specName.trim());
-            if (spec != null && spec.get("params") instanceof List) {
-                List<?> params = (List<?>) spec.get("params");
-                for (Object o : params) {
-                    if (!(o instanceof Map)) {
-                        continue;
-                    }
-                    Map<?, ?> p = (Map<?, ?>) o;
-                    Map<String, Object> n = new HashMap<String, Object>();
-                    n.put("parameter", strOrEmpty(p.get("key")));
-                    n.put("max", p.get("max"));
-                    n.put("min", p.get("min"));
-                    n.put("code", strOrEmpty(p.get("section")));
-                    out.add(n);
-                }
-            }
-        }
-        return out;
-    }
-
-    /** Справочники редактора. Отсутствующие таблицы/колонки пропускаются. */
-    public static Map<String, Object> lookups(Connection conn) throws SQLException {
+    public static Map<String, Object> lookups(Connection conn) {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
-        for (int i = 0; i < LOOKUP_TABLES.length; i++) {
-            String table = LOOKUP_TABLES[i][0];
-            String col = LOOKUP_TABLES[i][1];
-            String key = LOOKUP_TABLES[i][2];
-            if (!tableExists(conn, table)) {
-                continue;
-            }
-            Set<String> cols = getTableColumns(conn, table);
-            String realCol = null;
-            if (cols.contains(col)) {
-                realCol = col;
-            } else {
-                for (String c : cols) {
-                    if (c.equalsIgnoreCase(col) || c.equalsIgnoreCase("Name") || c.equalsIgnoreCase("Type")) {
-                        realCol = c;
-                        break;
-                    }
-                }
-            }
-            if (realCol == null) {
-                continue;
-            }
-            PreparedStatement pst = conn.prepareStatement("SELECT DISTINCT `" + realCol + "` FROM `" + table
-                    + "` WHERE `" + realCol + "` IS NOT NULL ORDER BY 1 LIMIT 500");
-            ResultSet rs = null;
-            try {
-                rs = pst.executeQuery();
-                List<String> vals = new ArrayList<String>();
-                while (rs.next()) {
-                    String v = rs.getString(1);
-                    if (v != null && v.trim().length() > 0) {
-                        vals.add(v.trim());
-                    }
-                }
-                if (!vals.isEmpty()) {
-                    out.put(key, vals);
-                }
-            } finally {
-                closeQuietly(rs, pst, null);
+        out.put("resonatorTypes", distinct(conn, "resonatortype", "Type"));
+        out.put("korpus", distinct(conn, "korpus", "Korpus"));
+        out.put("profiles", distinct(conn, "temperatureprofile", "Name"));
+        out.put("tu", distinct(conn, "tu", "TUName"));
+        out.put("measureModes", distinct(conn, "measuremode", "ModeName"));
+        out.put("tchTypes", distinct(conn, "tch_measure_type", "Name"));
+        out.put("approxTypes", distinct(conn, "spc_approx_type", "Name"));
+        out.put("intervalTypes", distinct(conn, "spc_interval_type", "Name"));
+        out.put("printTypes", distinct(conn, "print", "Name"));
+        return out;
+    }
+
+    private static List<String> distinct(Connection conn, String table, String col) {
+        List<String> vals = new ArrayList<String>();
+        if (!tableExists(conn, table)) {
+            return vals;
+        }
+        Set<String> cols = getTableColumns(conn, table);
+        String real = null;
+        for (String c : cols) {
+            if (c.equalsIgnoreCase(col)) {
+                real = c;
+                break;
             }
         }
-        return out;
+        if (real == null) {
+            return vals;
+        }
+        PreparedStatement pst = null;
+        ResultSet rs = null;
+        try {
+            pst = conn.prepareStatement("SELECT DISTINCT `" + real + "` FROM `" + table
+                    + "` WHERE `" + real + "` IS NOT NULL ORDER BY 1 LIMIT 1000");
+            rs = pst.executeQuery();
+            while (rs.next()) {
+                String v = rs.getString(1);
+                if (v != null && v.trim().length() > 0) {
+                    vals.add(v.trim());
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            closeQuietly(rs, pst, null);
+        }
+        return vals;
     }
 
     // ------------------------------------------------------------------
     // Вспомогательное
     // ------------------------------------------------------------------
-    private static String join(List<String> parts, String sep) {
+    private static String sectionFor(String col) {
+        for (int i = 0; i < COLUMN_SECTION.length; i++) {
+            if (COLUMN_SECTION[i][0].equalsIgnoreCase(col)) {
+                return COLUMN_SECTION[i][1];
+            }
+        }
+        return "other";
+    }
+
+    private static String sectionLabel(String key) {
+        for (int i = 0; i < SECTION_ORDER.length; i++) {
+            if (SECTION_ORDER[i][0].equals(key)) {
+                return SECTION_ORDER[i][1];
+            }
+        }
+        return "Прочее";
+    }
+
+    private static String tColumnFor(String useCol) {
+        for (int i = 0; i < T_COLUMN.length; i++) {
+            if (T_COLUMN[i][0].equalsIgnoreCase(useCol)) {
+                return T_COLUMN[i][1];
+            }
+        }
+        return "";
+    }
+
+    private static Object getVal(ResultSet rs, String col) {
+        if (col == null || col.length() == 0) {
+            return null;
+        }
+        try {
+            return rs.getObject(col);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isFlagSet(Object v) {
+        if (v == null) {
+            return false;
+        }
+        if (v instanceof Boolean) {
+            return ((Boolean) v).booleanValue();
+        }
+        String s = String.valueOf(v).trim();
+        if (s.equalsIgnoreCase("true")) {
+            return true;
+        }
+        try {
+            return Double.parseDouble(s) != 0.0;
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static boolean asBool(Object v) {
+        if (v == null) {
+            return false;
+        }
+        if (v instanceof Boolean) {
+            return ((Boolean) v).booleanValue();
+        }
+        String s = String.valueOf(v).trim();
+        return s.equalsIgnoreCase("true") || s.equals("1") || s.equalsIgnoreCase("yes");
+    }
+
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s;
+    }
+
+    private static Integer toIntObj(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number) {
+            return Integer.valueOf(((Number) v).intValue());
+        }
+        String s = String.valueOf(v).trim();
+        if (s.length() == 0 || s.equalsIgnoreCase("no")) {
+            return null;
+        }
+        try {
+            return Integer.valueOf((int) Math.round(Double.parseDouble(s.replace(',', '.'))));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static Object toNumObj(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            return Double.valueOf(d);
+        }
+        String s = String.valueOf(v).trim();
+        if (s.length() == 0 || s.equalsIgnoreCase("no")) {
+            return null;
+        }
+        try {
+            return Double.valueOf(Double.parseDouble(s.replace(',', '.')));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    /** Приводит число к строке без хвоста ".0" (для CHAR-колонок норм). */
+    private static Object normalizeNum(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Boolean) {
+            return v;
+        }
+        if (v instanceof Integer || v instanceof Long) {
+            return String.valueOf(((Number) v).longValue());
+        }
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (d == Math.rint(d)) {
+                return String.valueOf((long) d);
+            }
+            return String.valueOf(d);
+        }
+        return v;
+    }
+
+    private static void bindSimple(PreparedStatement pst, List<Object> values) throws SQLException {
+        for (int i = 0; i < values.size(); i++) {
+            Object p = values.get(i);
+            if (p instanceof Integer) {
+                pst.setInt(i + 1, ((Integer) p).intValue());
+            } else {
+                pst.setString(i + 1, String.valueOf(p));
+            }
+        }
+    }
+
+    private static void bindParams(PreparedStatement pst, List<Object> values) throws SQLException {
+        for (int i = 0; i < values.size(); i++) {
+            Object v = values.get(i);
+            if (v == null) {
+                pst.setNull(i + 1, java.sql.Types.NULL);
+            } else if (v instanceof Integer) {
+                pst.setInt(i + 1, ((Integer) v).intValue());
+            } else if (v instanceof Double) {
+                pst.setDouble(i + 1, ((Double) v).doubleValue());
+            } else if (v instanceof Long) {
+                pst.setLong(i + 1, ((Long) v).longValue());
+            } else {
+                pst.setString(i + 1, String.valueOf(v));
+            }
+        }
+    }
+
+    private static int safeIntLocal(ResultSet rs, String col, int def) {
+        try {
+            Object v = rs.getObject(col);
+            if (v == null) {
+                return def;
+            }
+            if (v instanceof Number) {
+                return ((Number) v).intValue();
+            }
+            return (int) Math.round(Double.parseDouble(String.valueOf(v).replace(',', '.').trim()));
+        } catch (Exception ex) {
+            return def;
+        }
+    }
+
+    private static String joinLines(List<String> parts) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < parts.size(); i++) {
             if (i > 0) {
-                sb.append(sep);
+                sb.append("\n");
             }
             sb.append(parts.get(i));
         }
